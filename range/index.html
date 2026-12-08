@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="弾道ラボ">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f1a16">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="スマホのマイクで打球音とネット音を聞き取り、ボール初速・打ち出し角からキャリーと弾道を計算する練習用の弾道測定アプリです。">
+<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>弾道ラボ</title>
+<style>
+  :root{
+    --bg:#0c1411; --card:#15201b; --card2:#1c2a24; --ink:#eaf2ee; --sub:#93a59c; --line:#2a3a33;
+    --acc:#46d18a; --acc-ink:#062014; --warn:#f0b54a; --red:#ef6b6b; --sky1:#0d2238; --sky2:#3c6f93;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  header{padding:calc(10px + env(safe-area-inset-top)) 14px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:760px;margin:0 auto}
+  header h1{margin:0;font-size:18px;letter-spacing:.03em}
+  header h1 small{font-size:11px;color:var(--sub);font-weight:400;margin-left:6px}
+  .pill{font-size:12px;padding:5px 10px;border-radius:999px;background:var(--card2);color:var(--sub);white-space:nowrap}
+  .pill.on{background:#123d29;color:var(--acc)}
+  main{max-width:760px;margin:0 auto;padding:0 10px}
+  .view[hidden]{display:none}
+  .stage{position:relative;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line)}
+  #scene{display:block;width:100%;height:min(44vh,340px)}
+  .viewseg{position:absolute;top:8px;right:8px;display:flex;gap:2px;background:rgba(0,0,0,.45);border-radius:9px;padding:2px}
+  .viewseg button{border:0;background:none;color:#cfe;font-size:12px;padding:6px 9px;border-radius:7px;font-family:inherit}
+  .viewseg button.on{background:rgba(255,255,255,.2);color:#fff;font-weight:700}
+  .stage .tag{position:absolute;left:10px;top:9px;font-size:12px;color:#dfe;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:8px}
+  .big{display:flex;align-items:baseline;justify-content:center;gap:16px;margin:10px 0 4px}
+  .big .k{font-size:12px;color:var(--sub);text-align:center}
+  .big .v{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05;text-align:center}
+  .big .v small{font-size:15px;font-weight:600;color:var(--sub);margin-left:2px}
+  .big .v.total{color:var(--acc)}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:7px 8px}
+  .tile .k{font-size:11px;color:var(--sub)}
+  .tile .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
+  .tile .v small{font-size:11px;color:var(--sub);font-weight:500;margin-left:2px}
+  .tile .v em{font-style:normal;font-size:10px;color:var(--warn);margin-left:3px;font-weight:600}
+  .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;min-height:38px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:14px;font-weight:600;font-family:inherit}
+  .chip.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+  .lbl{font-size:12px;color:var(--sub);margin:10px 2px 0}
+  .ctrl{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:stretch;margin-top:6px}
+  .go{min-height:56px;border:0;border-radius:14px;background:var(--acc);color:var(--acc-ink);font-size:18px;font-weight:800;font-family:inherit}
+  .go.stop{background:#3a1e1e;color:#ffb3b3}
+  .sub-btn{min-height:56px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:14px;font-weight:700;font-family:inherit}
+  .meter{position:relative;height:10px;border-radius:5px;background:var(--card2);margin-top:8px;overflow:hidden}
+  .meter i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#2e8b5e,#46d18a 60%,#f0b54a 85%,#ef6b6b);width:0}
+  .meter b{position:absolute;top:0;bottom:0;width:2px;background:#fff;opacity:.85}
+  .meter b.n{background:#7fc3ff}
+  .status{font-size:13px;color:var(--sub);margin:6px 2px 0;min-height:1.4em}
+  .status.ok{color:var(--acc)} .status.err{color:var(--red)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px;margin-top:10px}
+  .card h2{font-size:15px;margin:0 0 8px}
+  .card p{font-size:13px;line-height:1.7;color:var(--sub);margin:6px 0}
+  .card ol{font-size:13px;line-height:1.75;color:var(--sub);margin:4px 0;padding-left:1.3em}
+  .card ol b,.card p b{color:var(--ink)}
+  .field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+  .field:first-of-type{border-top:0}
+  .field label{font-size:14px}
+  .field label small{display:block;font-size:11px;color:var(--sub);margin-top:2px}
+  input[type=number],select{width:100%;font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--ink);font-family:inherit;min-height:42px}
+  select{appearance:none;-webkit-appearance:none}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .seg{display:flex;gap:3px;background:var(--card2);border-radius:10px;padding:3px}
+  .field>input,.field>select{width:128px}
+  .field>.seg{min-width:150px}
+  .field>input[type=range]{width:150px}
+  .seg button{flex:1;white-space:nowrap;padding:0 8px;min-height:36px;border:0;border-radius:8px;background:none;color:var(--sub);font-size:13px;font-weight:700;font-family:inherit}
+  .seg button.on{background:var(--acc);color:var(--acc-ink)}
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;background:rgba(12,20,17,.96);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(8px)}
+  nav.tabs button{min-height:58px;border:0;background:none;color:var(--sub);font-size:12px;font-weight:700;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  nav.tabs button span{font-size:20px;line-height:1}
+  nav.tabs button.on{color:var(--acc)}
+  .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+  .sheet[hidden]{display:none}
+  .sheet-box{background:var(--card);width:100%;max-width:520px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom))}
+  @media (min-width:560px){ .sheet{align-items:center} .sheet-box{border-radius:18px} }
+  .sheet-head{display:flex;justify-content:space-between;align-items:center}
+  .sheet-head h2{margin:0;font-size:17px}
+  .x{border:0;background:none;font-size:24px;color:var(--sub);padding:4px 8px}
+  #netCv{display:block;width:100%;touch-action:none;border-radius:10px;margin-top:8px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+  .btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:15px;font-weight:700;font-family:inherit}
+  .btn.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+  .btn.dng{color:var(--red)}
+  .btn:disabled{opacity:.45}
+  .speedbox{text-align:center;margin:6px 0 0;font-size:14px;color:var(--sub)}
+  .speedbox b{font-size:26px;color:var(--ink);font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  th,td{padding:7px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+  th{font-size:11px;color:var(--sub);font-weight:600;border-top:0}
+  th:first-child,td:first-child{text-align:left}
+  .tbl{overflow-x:auto}
+  #dispCv{display:block;width:100%;height:300px;border-radius:10px;background:#123322;margin-top:6px}
+  .shot{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line)}
+  .shot:first-child{border-top:0}
+  .shot .c{font-weight:800;font-size:13px;background:var(--card2);border-radius:8px;padding:6px 7px;min-width:40px;text-align:center}
+  .shot .m{font-size:13px;line-height:1.5}
+  .shot .m b{font-size:16px}
+  .shot .m span{color:var(--sub);font-size:12px}
+  .shot .del{border:0;background:none;color:var(--sub);font-size:20px;padding:6px 8px}
+  .empty{font-size:13px;color:var(--sub);text-align:center;padding:18px 0}
+  #waveCv{display:block;width:100%;height:130px;border-radius:10px;background:#08100d;margin-top:6px}
+  .toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#eaf2ee;color:#0c1411;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:700;z-index:40;max-width:90vw;text-align:center}
+  .note{font-size:11px;color:var(--sub);margin:8px 2px 0;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛳ 弾道ラボ<small>スマホで弾道測定</small></h1>
+  <span class="pill" id="envPill"></span>
+</header>
+
+<main>
+<!-- ============ 計測 ============ -->
+<section class="view" id="vMeasure">
+  <div class="stage">
+    <canvas id="scene"></canvas>
+    <div class="tag" id="sceneTag">クラブを選んで「計測を始める」</div>
+    <div class="viewseg" id="viewSeg">
+      <button data-v="back" class="on">後方</button><button data-v="side">横</button><button data-v="top">上</button>
+    </div>
+  </div>
+
+  <div class="big">
+    <div><div class="k">キャリー</div><div class="v" id="vCarry">—</div></div>
+    <div><div class="k">トータル</div><div class="v total" id="vTotal">—</div></div>
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="k">ボール初速</div><div class="v" id="tSpeed">—</div></div>
+    <div class="tile"><div class="k">ヘッドスピード</div><div class="v" id="tHs">—</div></div>
+    <div class="tile"><div class="k">打ち出し角</div><div class="v" id="tLaunch">—</div></div>
+    <div class="tile"><div class="k">打ち出し方向</div><div class="v" id="tDir">—</div></div>
+    <div class="tile"><div class="k">スピン量</div><div class="v" id="tSpin">—</div></div>
+    <div class="tile"><div class="k">左右</div><div class="v" id="tSide">—</div></div>
+    <div class="tile"><div class="k">最高到達点</div><div class="v" id="tApex">—</div></div>
+    <div class="tile"><div class="k">落下角</div><div class="v" id="tLand">—</div></div>
+    <div class="tile"><div class="k">滞空時間</div><div class="v" id="tTime">—</div></div>
+  </div>
+
+  <div class="lbl">球筋（スピン軸）— 打ったあとに変えると計算し直します</div>
+  <div class="chips" id="shapeChips"></div>
+
+  <div class="lbl">クラブ</div>
+  <div class="chips" id="clubChips"></div>
+
+  <div class="ctrl">
+    <button class="go" id="goBtn">🎙 計測を始める</button>
+    <button class="sub-btn" id="manualBtn">手入力</button>
+  </div>
+  <div class="meter" id="meter"><i id="meterBar"></i><b id="mkImp"></b><b class="n" id="mkNet"></b></div>
+  <div class="status" id="status">ネットに向かって打つと、音で初速を測ります。</div>
+
+  <div class="card" id="howto">
+    <h2>使い方</h2>
+    <ol>
+      <li>ボールから<b>ネットまでの距離</b>（2〜4m）を測って「設定」に入れる</li>
+      <li>スマホをボールの<b>横 約1m</b>の床に置く（ボールに当たらない場所）</li>
+      <li>クラブを選んで<b>「計測を始める」</b>→ そのまま打つ</li>
+      <li>ネットに当たった<b>位置をタップ</b> → 打ち出し角と方向が決まり、弾道を計算</li>
+    </ol>
+    <p>打球音からネットに当たる音までの時間でボール初速を出します。スピン量はスマホでは測れないため、クラブ・初速・打ち出し角から<b>推定</b>します（球筋ボタンで曲がりを指定できます）。</p>
+  </div>
+</section>
+
+<!-- ============ 履歴 ============ -->
+<section class="view" id="vHistory" hidden>
+  <div class="chips" id="histClubs"></div>
+  <div class="card">
+    <h2>クラブ別の平均（飛距離表）</h2>
+    <div class="tbl"><table id="sumTbl"></table></div>
+  </div>
+  <div class="card">
+    <h2>落下地点のばらつき（上から）</h2>
+    <canvas id="dispCv"></canvas>
+  </div>
+  <div class="card">
+    <h2>ショット一覧 <span id="histCount" style="font-size:12px;color:var(--sub);font-weight:400"></span></h2>
+    <div id="shotList"></div>
+    <div class="row">
+      <button class="btn" id="csvBtn">CSVで書き出す</button>
+      <button class="btn dng" id="clearBtn">すべて消す</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 設定 ============ -->
+<section class="view" id="vSettings" hidden>
+  <div class="card">
+    <h2>計測の置き方</h2>
+    <div class="field"><label>ボール → ネットの距離 (m)<small>ボールの位置からネットの面までまっすぐ</small></label><input type="number" id="sNetDist" step="0.1" min="1" max="10" inputmode="decimal"></div>
+    <div class="field"><label>スマホ → ボールの距離 (m)<small>音の届く時間の差を補正します</small></label><input type="number" id="sPhoneDist" step="0.1" min="0" max="5" inputmode="decimal"></div>
+    <div class="field"><label>ネットの幅 (m)</label><input type="number" id="sNetW" step="0.1" min="1" max="10" inputmode="decimal"></div>
+    <div class="field"><label>ネットの高さ (m)</label><input type="number" id="sNetH" step="0.1" min="1" max="10" inputmode="decimal"></div>
+    <div class="field"><label>当たった位置をたずねる<small>オフにすると、打ち出し角はクラブの標準値</small></label><div class="seg" id="sAsk"><button data-v="1">する</button><button data-v="0">しない</button></div></div>
+  </div>
+
+  <div class="card">
+    <h2>音の聞き取り</h2>
+    <div class="field"><label>打球音の感度<small>反応しない→上げる／素振りで反応→下げる</small></label><input type="range" id="sImp" min="1" max="10" step="1"></div>
+    <div class="field"><label>ネット音の感度<small>ネットの音を拾わない→上げる</small></label><input type="range" id="sNet" min="1" max="10" step="1"></div>
+    <p>最後に聞き取った音（白線＝打球、青線＝ネット）</p>
+    <canvas id="waveCv"></canvas>
+    <p id="waveInfo" style="font-size:12px"></p>
+  </div>
+
+  <div class="card">
+    <h2>コンディション</h2>
+    <div class="field"><label>風速 (m/s)</label><input type="number" id="sWind" step="0.5" min="0" max="20" inputmode="decimal"></div>
+    <div class="field"><label>風向き</label><select id="sWindDir">
+      <option value="0">向かい風</option><option value="180">追い風</option>
+      <option value="270">左から右へ</option><option value="90">右から左へ</option>
+      <option value="315">左前から</option><option value="45">右前から</option>
+      <option value="225">左後ろから</option><option value="135">右後ろから</option>
+    </select></div>
+    <div class="field"><label>気温 (℃)</label><input type="number" id="sTemp" step="1" min="-10" max="45" inputmode="decimal"></div>
+    <div class="field"><label>標高 (m)</label><input type="number" id="sAlt" step="10" min="0" max="3000" inputmode="decimal"></div>
+    <div class="field"><label>地面の固さ（ラン）</label><div class="seg" id="sFirm"><button data-v="0.5">やわらか</button><button data-v="1">ふつう</button><button data-v="1.6">かため</button></div></div>
+  </div>
+
+  <div class="card">
+    <h2>表示</h2>
+    <div class="field"><label>距離</label><div class="seg" id="sDistU"><button data-v="yd">ヤード</button><button data-v="m">メートル</button></div></div>
+    <div class="field"><label>スピード</label><div class="seg" id="sSpdU"><button data-v="ms">m/s</button><button data-v="mph">mph</button></div></div>
+    <div class="field"><label>利き手</label><div class="seg" id="sHand"><button data-v="R">右打ち</button><button data-v="L">左打ち</button></div></div>
+  </div>
+
+  <div class="card">
+    <h2>精度について</h2>
+    <p>初速は「打球音→ネット音」の時間から出します。ネットまで3mで初速60m/sのとき時間はわずか0.05秒なので、<b>周りが静かな場所</b>ほど正確です。打ち出し角・方向はタップした位置から計算します。スピン量・曲がりは推定のため、キャリーは目安としてご利用ください。</p>
+  </div>
+</section>
+</main>
+
+<nav class="tabs" id="tabs">
+  <button data-t="vMeasure" class="on"><span>🎯</span>計測</button>
+  <button data-t="vHistory"><span>📊</span>履歴</button>
+  <button data-t="vSettings"><span>⚙️</span>設定</button>
+</nav>
+
+<!-- ネットの当たった位置 -->
+<div class="sheet" id="netSheet" hidden>
+  <div class="sheet-box">
+    <div class="sheet-head"><h2>ネットのどこに当たった？</h2><button class="x" id="netX" aria-label="閉じる">×</button></div>
+    <div class="speedbox">ボール初速（仮） <b id="netSpeed">—</b></div>
+    <canvas id="netCv"></canvas>
+    <p class="note">ネットを後ろ（打つ側）から見た図です。当たった位置をタップしてください。点線は打ち出し角の目安です。</p>
+    <div class="row3">
+      <button class="btn dng" id="netDiscard">捨てる</button>
+      <button class="btn" id="netSkip">わからない</button>
+      <button class="btn pri" id="netOk" disabled>決定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 手入力 -->
+<div class="sheet" id="manSheet" hidden>
+  <div class="sheet-box">
+    <div class="sheet-head"><h2>数値を入れて計算</h2><button class="x" id="manX" aria-label="閉じる">×</button></div>
+    <div class="field"><label>ボール初速 <span class="uSpd"></span></label><input type="number" id="mSpeed" step="0.1" inputmode="decimal"></div>
+    <div class="field"><label>打ち出し角 (°)</label><input type="number" id="mLaunch" step="0.1" inputmode="decimal"></div>
+    <div class="field"><label>打ち出し方向 (°)<small>右が＋、左が−</small></label><input type="number" id="mDir" step="0.1" inputmode="decimal"></div>
+    <div class="field"><label>スピン量 (rpm)<small>空欄なら推定</small></label><input type="number" id="mSpin" step="50" inputmode="numeric"></div>
+    <div class="field"><label>スピン軸 (°)<small>右に曲がるが＋。空欄なら球筋ボタンの値</small></label><input type="number" id="mAxis" step="1" inputmode="decimal"></div>
+    <div class="row">
+      <button class="btn" id="mSample">クラブの標準値</button>
+      <button class="btn pri" id="mGo">計算する</button>
+    </div>
+  </div>
+</div>
+
+<script src="detector.js"></script>
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const YD = 0.9144, MPH = 2.236936;
+const DEG = Math.PI / 180;
+
+// ---------- クラブ（一般男性アマ、ドライバーHS 40m/s 前後を基準にした標準値） ----------
+// smash: ミート率, launch: 標準の打ち出し角, spin: vref(ボール初速 m/s)のときの標準スピン
+const CLUBS = [
+  {k:"1W", n:"ドライバー", smash:1.45, launch:13,   spin:2800, vref:58},
+  {k:"3W", n:"3W",        smash:1.42, launch:11.5, spin:3800, vref:54},
+  {k:"5W", n:"5W",        smash:1.40, launch:13,   spin:4300, vref:51},
+  {k:"UT", n:"UT",        smash:1.36, launch:14,   spin:4800, vref:48},
+  {k:"5I", n:"5I",        smash:1.31, launch:13.5, spin:5300, vref:45},
+  {k:"6I", n:"6I",        smash:1.30, launch:15,   spin:6000, vref:43},
+  {k:"7I", n:"7I",        smash:1.29, launch:17,   spin:6700, vref:41},
+  {k:"8I", n:"8I",        smash:1.27, launch:19.5, spin:7400, vref:39},
+  {k:"9I", n:"9I",        smash:1.25, launch:22,   spin:8100, vref:37},
+  {k:"PW", n:"PW",        smash:1.23, launch:25,   spin:8700, vref:35},
+  {k:"AW", n:"AW",        smash:1.20, launch:28,   spin:9200, vref:32},
+  {k:"SW", n:"SW",        smash:1.15, launch:31,   spin:9600, vref:29},
+];
+const clubOf = k => CLUBS.find(c => c.k === k) || CLUBS[6];
+// 球筋 → スピン軸（右打ちの場合。＋で右へ曲がる）
+const SHAPES = [
+  {k:"hook", n:"フック", axR:-20}, {k:"draw", n:"ドロー", axR:-8}, {k:"straight", n:"ストレート", axR:0},
+  {k:"fade", n:"フェード", axR:8}, {k:"slice", n:"スライス", axR:20},
+];
+
+// ---------- 設定 ----------
+const DEF = {netDist:3, phoneDist:1, netW:3, netH:2.5, ask:1, imp:4, net:5,
+  wind:0, windDir:0, temp:20, alt:0, firm:1, distU:"yd", spdU:"ms", hand:"R", club:"7I", shape:"straight", view:"back"};
+let S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(localStorage.getItem("dl-settings") || "{}")); } catch (e) {}
+const saveS = () => localStorage.setItem("dl-settings", JSON.stringify(S));
+let shots = [];
+try { shots = JSON.parse(localStorage.getItem("dl-shots") || "[]"); } catch (e) {}
+const saveShots = () => { try { localStorage.setItem("dl-shots", JSON.stringify(shots)); } catch (e) { toast("保存できませんでした（容量不足）"); } };
+
+const impThr = () => Math.pow(10, -S.imp / 5);           // 1→0.63 … 10→0.01
+const netThr = () => 0.2 * Math.pow(0.65, S.net - 1);     // 1→0.2 … 10→0.004
+const axisOf = shapeK => { const s = SHAPES.find(x => x.k === shapeK) || SHAPES[2]; return S.hand === "L" ? -s.axR : s.axR; };
+
+// ---------- 弾道の物理計算 ----------
+// x: ターゲット方向, y: 上, z: 右（メートル）
+function airDensity(temp, alt){ return 1.225 * (288.15 / (273.15 + temp)) * Math.exp(-alt / 8434); }
+function envNow(){
+  const th = S.windDir * DEG, w = +S.wind || 0;
+  return {rho: airDensity(+S.temp, +S.alt), wx: -w * Math.cos(th), wz: -w * Math.sin(th), firm: +S.firm};
+}
+const BALL_M = 0.04593, BALL_R = 0.021335, BALL_A = Math.PI * BALL_R * BALL_R, G = 9.81;
+function makeFlight(p, env){
+  // p: speed(m/s) launch(°) dir(°) spin(rpm) axis(°)
+  const la = p.launch * DEG, d = p.dir * DEG, ax = (p.axis || 0) * DEG;
+  const v = [p.speed * Math.cos(la) * Math.cos(d), p.speed * Math.sin(la), p.speed * Math.cos(la) * Math.sin(d)];
+  const hx = Math.cos(d), hz = Math.sin(d);
+  const axis = [-hz * Math.cos(ax), -Math.sin(ax), hx * Math.cos(ax)];   // 回転軸（傾けると左右に曲がる）
+  return {pos:[0,0,0], v, axis, w0: p.spin * 2 * Math.PI / 60, t:0, rho: env.rho, wx: env.wx, wz: env.wz};
+}
+function step(f, dt){
+  const w = f.w0 * Math.exp(-f.t / 30);
+  const rv0 = f.v[0] - f.wx, rv1 = f.v[1], rv2 = f.v[2] - f.wz;
+  const s = Math.hypot(rv0, rv1, rv2) || 1e-6;
+  const Sp = BALL_R * w / s;
+  const Cd = 0.21 + 0.2 * Sp + 0.1 * Math.max(0, (70 - s) / 70);
+  const Cl = Math.min(0.4, 0.12 + 0.6 * Sp) * (w > 1 ? 1 : 0);
+  const a = f.axis;
+  const c0 = a[1]*rv2 - a[2]*rv1, c1 = a[2]*rv0 - a[0]*rv2, c2 = a[0]*rv1 - a[1]*rv0;
+  const cn = Math.hypot(c0, c1, c2) || 1;
+  const k = 0.5 * f.rho * BALL_A * s * s / BALL_M;
+  const ax = -k*Cd*rv0/s + k*Cl*c0/cn, ay = -G - k*Cd*rv1/s + k*Cl*c1/cn, az = -k*Cd*rv2/s + k*Cl*c2/cn;
+  f.v[0] += ax*dt; f.v[1] += ay*dt; f.v[2] += az*dt;
+  f.pos[0] += f.v[0]*dt; f.pos[1] += f.v[1]*dt; f.pos[2] += f.v[2]*dt;
+  f.t += dt;
+}
+function simulate(p, env){
+  const f = makeFlight(p, env), dt = 0.004;
+  const pts = [[0,0,0,0]]; let apex = 0, prev = [0,0,0], k = 0;
+  while (f.t < 25) {
+    prev = f.pos.slice();
+    step(f, dt);
+    if (f.pos[1] < 0 && f.t > 0.05) {
+      const r = prev[1] / (prev[1] - f.pos[1]);
+      for (let i = 0; i < 3; i++) f.pos[i] = prev[i] + (f.pos[i] - prev[i]) * r;
+      f.pos[1] = 0;
+      break;
+    }
+    apex = Math.max(apex, f.pos[1]);
+    if (++k % 5 === 0) pts.push([f.pos[0], f.pos[1], f.pos[2], f.t]);
+  }
+  pts.push([f.pos[0], 0, f.pos[2], f.t]);
+  const vh = Math.hypot(f.v[0], f.v[2]);
+  const land = Math.atan2(-f.v[1], vh) / DEG;
+  const spinLand = p.spin * Math.exp(-f.t / 30);
+  // ラン: 落下時の水平速度・落下角・スピンからの近似
+  const roll = Math.max(0, env.firm * 3.3 * vh * Math.max(0, 60 - land) / 60 * Math.max(0.12, 1 - spinLand / 14000));
+  const ux = f.v[0] / (vh || 1), uz = f.v[2] / (vh || 1);
+  const end = [f.pos[0] + ux * roll, 0, f.pos[2] + uz * roll];
+  return {
+    pts, end, carry: Math.hypot(f.pos[0], f.pos[2]), total: Math.hypot(end[0], end[2]),
+    side: f.pos[2], sideTotal: end[2], apex, land, time: f.t, landPt: [f.pos[0], 0, f.pos[2]],
+  };
+}
+// 短い距離 D を飛ぶ間の位置（ネットまで）: x が D に届いたときの時間と高さ・横
+function toNet(speed, launch, dir, spin, D, env){
+  const f = makeFlight({speed, launch, dir, spin, axis:0}, {rho: env.rho, wx:0, wz:0});
+  const dt = 0.0002;
+  while (f.pos[0] < D && f.t < 2) { step(f, dt); }
+  return {t: f.t, y: f.pos[1], z: f.pos[2]};
+}
+function estSpin(club, speed, launch){
+  const c = clubOf(club);
+  let s = c.spin * Math.min(1.25, Math.max(0.7, Math.sqrt(speed / c.vref)));
+  s *= Math.min(1.35, Math.max(0.7, 1 + 0.035 * (launch - c.launch)));
+  return Math.round(s / 10) * 10;
+}
+// 音の時間差 → 初速。tap があれば打ち出し角・方向も合わせて解く
+function solveShot(gapSec, tap, club){
+  const env = envNow();
+  const D = +S.netDist, a = +S.phoneDist;
+  const c = clubOf(club);
+  // 打球音はスマホまで a、ネット音は √(D²+a²) 進んでから届く
+  const tf = gapSec - (Math.hypot(D, a) - a) / 343;
+  if (!(tf > 0.01)) return null;
+  let launch = tap ? Math.atan2(tap.y, D) / DEG : c.launch;
+  let dir = tap ? Math.atan2(tap.z, D) / DEG : 0;
+  let speed = D / (Math.cos(launch * DEG) * Math.cos(dir * DEG) * tf);
+  for (let it = 0; it < 6; it++) {
+    const spin = estSpin(club, speed, launch);
+    let lo = 3, hi = 120;
+    for (let j = 0; j < 30; j++) { const mid = (lo + hi) / 2; if (toNet(mid, launch, dir, spin, D, env).t > tf) lo = mid; else hi = mid; }
+    speed = (lo + hi) / 2;
+    if (!tap) break;
+    let lo2 = -10, hi2 = 75;
+    for (let j = 0; j < 30; j++) { const mid = (lo2 + hi2) / 2; if (toNet(speed, mid, dir, spin, D, env).y < tap.y) lo2 = mid; else hi2 = mid; }
+    launch = (lo2 + hi2) / 2;
+    dir = Math.atan2(tap.z, D) / DEG;
+  }
+  return {speed, launch, dir, tf};
+}
+
+// ---------- 表示用の単位 ----------
+const dist = m => S.distU === "yd" ? m / YD : m;
+const dU = () => S.distU === "yd" ? "yd" : "m";
+const spd = ms => S.spdU === "mph" ? ms * MPH : ms;
+const sU = () => S.spdU === "mph" ? "mph" : "m/s";
+const fmtLR = (v, u, dig=0) => { const a = Math.abs(v); if (a < (dig ? 0.05 : 0.5)) return `0<small>${u}</small>`; return `${v > 0 ? "右" : "左"} ${a.toFixed(dig)}<small>${u}</small>`; };
+
+// ---------- ショットを作る・保存 ----------
+function buildShot(base){
+  const spin = base.spinManual ? base.spin : estSpin(base.club, base.speed, base.launch);
+  const axis = base.axisManual != null ? base.axisManual : axisOf(base.shape);
+  const r = simulate({speed: base.speed, launch: base.launch, dir: base.dir, spin, axis}, envNow());
+  return Object.assign({}, base, {spin, axis, carry: r.carry, total: r.total, side: r.side, sideTotal: r.sideTotal,
+    apex: r.apex, land: r.land, time: r.time, landX: r.landPt[0], endX: r.end[0], _sim: r});
+}
+function store(shot){ const o = Object.assign({}, shot); delete o._sim; return o; }
+
+let current = null;      // 表示中のショット
+function showShot(shot, animate){
+  current = shot;
+  if (!shot._sim) {
+    const r = simulate({speed: shot.speed, launch: shot.launch, dir: shot.dir, spin: shot.spin, axis: shot.axis}, envNow());
+    shot._sim = r;
+  }
+  const c = clubOf(shot.club);
+  $("vCarry").innerHTML = `${dist(shot.carry).toFixed(0)}<small>${dU()}</small>`;
+  $("vTotal").innerHTML = `${dist(shot.total).toFixed(0)}<small>${dU()}</small>`;
+  $("tSpeed").innerHTML = `${spd(shot.speed).toFixed(1)}<small>${sU()}</small>`;
+  $("tHs").innerHTML = `${spd(shot.speed / c.smash).toFixed(1)}<small>${sU()}</small><em>推定</em>`;
+  $("tLaunch").innerHTML = `${shot.launch.toFixed(1)}<small>°</small>${shot.launchEst ? "<em>標準</em>" : ""}`;
+  $("tDir").innerHTML = shot.launchEst ? `—` : fmtLR(shot.dir, "°", 1);
+  $("tSpin").innerHTML = `${Math.round(shot.spin)}<small>rpm</small>${shot.spinManual ? "" : "<em>推定</em>"}`;
+  $("tSide").innerHTML = fmtLR(dist(shot.sideTotal), dU());
+  $("tApex").innerHTML = `${dist(shot.apex).toFixed(0)}<small>${dU()}</small>`;
+  $("tLand").innerHTML = `${shot.land.toFixed(0)}<small>°</small>`;
+  $("tTime").innerHTML = `${shot.time.toFixed(1)}<small>秒</small>`;
+  $("sceneTag").textContent = `${c.n}  ${new Date(shot.t).toLocaleTimeString("ja-JP", {hour:"2-digit", minute:"2-digit"})}`;
+  renderShapeChips();
+  startAnim(animate);
+}
+
+// ---------- 3D風の表示 ----------
+const cv = $("scene"), ctx = cv.getContext("2d");
+let anim = {p: 1, start: 0, dur: 1, raf: 0};
+function sizeCanvas(c){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  return {w, h, dpr};
+}
+function recentShots(){
+  const now = current ? current.t : Date.now();
+  return shots.filter(s => s !== current && s.id !== (current && current.id) && Math.abs(now - s.t) < 3 * 3600e3).slice(-8);
+}
+function simOf(s){
+  if (!s._sim) s._sim = simulate({speed: s.speed, launch: s.launch, dir: s.dir, spin: s.spin, axis: s.axis}, envNow());
+  return s._sim;
+}
+function drawScene(){
+  const {w, h, dpr} = sizeCanvas(cv);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cur = current ? simOf(current) : null;
+  const ghosts = recentShots().map(simOf);
+  const maxX = Math.max(150 * (S.distU === "yd" ? YD : 1), ...[cur, ...ghosts].filter(Boolean).map(r => Math.max(r.end[0], r.landPt[0]))) * 1.08;
+  if (S.view === "back") drawBack(w, h, cur, ghosts, maxX);
+  else if (S.view === "side") drawSide(w, h, cur, ghosts, maxX);
+  else drawTop(w, h, cur, ghosts, maxX);
+}
+function partial(r, p){
+  // 進み具合 p(0..1) までの点。飛行が 0..0.85、ランが 0.85..1
+  const fly = Math.min(1, p / 0.85), T = r.time * fly;
+  const out = [];
+  for (const q of r.pts) { if (q[3] <= T) out.push(q); else break; }
+  if (fly < 1 && out.length) {
+    const i = out.length; const a = r.pts[i - 1], b = r.pts[i];
+    if (b) { const u = (T - a[3]) / (b[3] - a[3] || 1); out.push([a[0]+(b[0]-a[0])*u, a[1]+(b[1]-a[1])*u, a[2]+(b[2]-a[2])*u, T]); }
+  }
+  let ball = out[out.length - 1];
+  let roll = null;
+  if (p > 0.85) {
+    const u = 1 - Math.pow(1 - (p - 0.85) / 0.15, 2);
+    roll = [r.landPt[0] + (r.end[0] - r.landPt[0]) * u, 0, r.landPt[2] + (r.end[2] - r.landPt[2]) * u];
+    ball = roll;
+  }
+  return {pts: out, ball, roll};
+}
+function gridStep(maxX){ const u = S.distU === "yd" ? YD : 1; const span = maxX / u; return (span > 220 ? 50 : span > 90 ? 25 : 10) * u; }
+
+function drawBack(w, h, cur, ghosts, maxX){
+  // カメラはボールの後ろ。弾道の頂点まで入るように、上向きの角度（ピッチ）とズームを決める
+  const camX = -24, camY = 7;
+  const all = [cur, ...ghosts].filter(Boolean);
+  const cy = h * 0.5, cx = w / 2;
+  let f = h * 3, ca = 1, sa = 0;
+  const proj = (x, y, z) => {
+    const dx = x - camX, dy = y - camY;
+    const d = Math.max(0.3, dx * ca + dy * sa), v = dy * ca - dx * sa;
+    return [cx + f * z / d, cy - f * v / d];
+  };
+  const fits = () => {
+    if (proj(0, 0, 0)[1] > h * 0.94) return false;
+    for (const r of all) for (const pt of r.pts) if (proj(pt[0], pt[1], pt[2])[1] < h * 0.1) return false;
+    return true;
+  };
+  search: for (let zoom = 0; zoom < 30; zoom++, f *= 0.92) {
+    for (let ang = 0; ang <= 40; ang += 1) {
+      ca = Math.cos(ang * DEG); sa = Math.sin(ang * DEG);
+      if (fits()) break search;
+    }
+  }
+  const hz = cy + f * Math.tan(Math.asin(sa));
+  const P = proj;
+  const sky = ctx.createLinearGradient(0, 0, 0, hz);
+  sky.addColorStop(0, "#0e2a46"); sky.addColorStop(1, "#5d93b8");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
+  const gr = ctx.createLinearGradient(0, hz, 0, h);
+  gr.addColorStop(0, "#1f5a35"); gr.addColorStop(1, "#2f8a4e");
+  ctx.fillStyle = gr; ctx.fillRect(0, hz, w, h - hz);
+  // 距離の線
+  const stp = gridStep(maxX), u = S.distU === "yd" ? YD : 1;
+  ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
+  let lastLbl = 1e9;
+  for (let x = stp; x < maxX * 1.6; x += stp) {
+    const [x1, y1] = P(x, 0, -80), [x2] = P(x, 0, 80);
+    ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y1); ctx.stroke();
+    if (y1 - hz > 9 && lastLbl - y1 > 14) { ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillText(Math.round(x / u) + "", P(x, 0, 0)[0] + 5, y1 - 2); lastLbl = y1; }
+  }
+  // センターライン
+  ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.setLineDash([4, 6]);
+  ctx.beginPath(); let a = P(0, 0, 0); ctx.moveTo(a[0], a[1]); a = P(maxX * 2, 0, 0); ctx.lineTo(a[0], a[1]); ctx.stroke(); ctx.setLineDash([]);
+  const line = (pts, style, width, shadow) => {
+    if (pts.length < 2) return;
+    ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = "round"; ctx.beginPath();
+    pts.forEach((p, i) => { const s = P(p[0], shadow ? 0 : p[1], p[2]); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); });
+    ctx.stroke();
+  };
+  for (const r of ghosts) { line(r.pts, "rgba(255,255,255,.22)", 1.5); const e = P(...r.end); dot(e[0], e[1], 3, "rgba(255,255,255,.35)"); }
+  if (cur) {
+    const pr = partial(cur, anim.p);
+    line(pr.pts, "rgba(0,0,0,.22)", 2, true);
+    line(pr.pts, "#ffd54a", 3);
+    if (pr.roll) { line([cur.landPt, pr.roll], "#ffd54a", 2); }
+    if (anim.p >= 0.85) { const l = P(...cur.landPt); ring(l[0], l[1], 5); }
+    const bp = P(pr.ball[0], pr.ball[1], pr.ball[2]);
+    const sz = Math.max(2.2, 9 / Math.max(1, (pr.ball[0] - camX) / 9));
+    dot(bp[0], bp[1], sz, "#fff");
+  } else {
+    const bp = P(0, 0, 0); dot(bp[0], bp[1], 5, "#fff");
+  }
+}
+function dot(x, y, r, c){ ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+function ring(x, y, r){ ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, r * 2, r * 0.7, 0, 0, 7); ctx.stroke(); }
+
+function drawSide(w, h, cur, ghosts, maxX){
+  const all = [cur, ...ghosts].filter(Boolean);
+  const maxY = Math.max(15, ...all.map(r => r.apex)) * 1.25;
+  const pad = 26, sx = (w - pad * 2) / maxX, sy = (h - pad * 2) / maxY, s = Math.min(sx, sy * 2.2);
+  const gy = h - pad;
+  const P = (x, y) => [pad + x * sx, gy - y * Math.min(sy, s)];
+  const sky = ctx.createLinearGradient(0, 0, 0, gy);
+  sky.addColorStop(0, "#0e2a46"); sky.addColorStop(1, "#5d93b8");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, gy); ctx.fillStyle = "#2a7a46"; ctx.fillRect(0, gy, w, h - gy);
+  const stp = gridStep(maxX), u = S.distU === "yd" ? YD : 1;
+  ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "center";
+  for (let x = 0; x <= maxX; x += stp) { const [px] = P(x, 0); ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, gy); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillText(Math.round(x / u), px, h - 8); }
+  const line = (pts, style, width) => { ctx.strokeStyle = style; ctx.lineWidth = width; ctx.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1]); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.stroke(); };
+  for (const r of ghosts) line(r.pts.concat([r.end]), "rgba(255,255,255,.22)", 1.5);
+  if (cur) {
+    const pr = partial(cur, anim.p);
+    line(pr.pts, "#ffd54a", 3);
+    if (pr.roll) line([cur.landPt, pr.roll], "#ffd54a", 2);
+    const b = P(pr.ball[0], pr.ball[1]); dot(b[0], b[1], 4.5, "#fff");
+    if (anim.p >= 1) {
+      let ai = 0; cur.pts.forEach((p, i) => { if (p[1] > cur.pts[ai][1]) ai = i; });
+      const ap = P(cur.pts[ai][0], cur.pts[ai][1]);
+      ctx.fillStyle = "#fff"; ctx.fillText(`最高 ${dist(cur.apex).toFixed(0)}${dU()}`, ap[0], ap[1] - 8);
+    }
+  }
+}
+function drawTop(w, h, cur, ghosts, maxX){
+  ctx.fillStyle = "#245f3a"; ctx.fillRect(0, 0, w, h);
+  const pad = 18, s = (h - pad * 2) / maxX;
+  const P = (x, z) => [w / 2 + z * s, h - pad - x * s];
+  // フェアウェイ（幅 約36m）
+  ctx.fillStyle = "#2f8a4e"; const fw = 18 * s;
+  ctx.fillRect(w / 2 - fw, 0, fw * 2, h);
+  const stp = gridStep(maxX), u = S.distU === "yd" ? YD : 1;
+  ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
+  for (let x = stp; x <= maxX; x += stp) { const [, py] = P(x, 0); ctx.strokeStyle = "rgba(255,255,255,.15)"; ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillText(Math.round(x / u), 6, py - 3); }
+  ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(w / 2, h); ctx.lineTo(w / 2, 0); ctx.stroke(); ctx.setLineDash([]);
+  const line = (pts, style, width) => { ctx.strokeStyle = style; ctx.lineWidth = width; ctx.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[2]); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.stroke(); };
+  for (const r of ghosts) { line(r.pts.concat([r.end]), "rgba(255,255,255,.2)", 1.2); const e = P(r.end[0], r.end[2]); dot(e[0], e[1], 3, "rgba(255,255,255,.45)"); }
+  if (cur) {
+    const pr = partial(cur, anim.p);
+    line(pr.pts, "#ffd54a", 3);
+    if (pr.roll) line([cur.landPt, pr.roll], "#ffd54a", 2);
+    const b = P(pr.ball[0], pr.ball[2]); dot(b[0], b[1], 4.5, "#fff");
+  }
+}
+function startAnim(animate){
+  cancelAnimationFrame(anim.raf);
+  if (!animate || !current) { anim.p = 1; drawScene(); return; }
+  const r = simOf(current);
+  anim.dur = Math.min(4200, Math.max(1600, r.time * 1000 * 0.62)) / 0.85;
+  anim.start = performance.now(); anim.p = 0;
+  const tick = now => { anim.p = Math.max(0, Math.min(1, (now - anim.start) / anim.dur)); drawScene(); if (anim.p < 1) anim.raf = requestAnimationFrame(tick); };
+  anim.raf = requestAnimationFrame(tick);
+}
+$("viewSeg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.view = b.dataset.v; saveS();
+  for (const x of $("viewSeg").children) x.classList.toggle("on", x === b);
+  drawScene();
+});
+window.addEventListener("resize", () => { drawScene(); if (!$("vHistory").hidden) renderHistory(); });
+
+// ---------- クラブ・球筋 ----------
+function renderClubChips(){
+  $("clubChips").innerHTML = CLUBS.map(c => `<button class="chip${c.k === S.club ? " on" : ""}" data-k="${c.k}">${c.n}</button>`).join("");
+}
+$("clubChips").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.club = b.dataset.k; saveS(); renderClubChips();
+});
+function renderShapeChips(){
+  const on = current ? (current.axisManual != null ? "" : current.shape) : S.shape;
+  $("shapeChips").innerHTML = SHAPES.map(s => `<button class="chip${s.k === on ? " on" : ""}" data-k="${s.k}">${s.n}</button>`).join("");
+}
+$("shapeChips").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.shape = b.dataset.k; saveS();
+  if (current) {
+    const idx = shots.findIndex(s => s.id === current.id);
+    const ns = buildShot(Object.assign({}, current, {shape: S.shape, axisManual: null}));
+    if (idx >= 0) { shots[idx] = store(ns); saveShots(); }
+    showShot(ns, true);
+  } else renderShapeChips();
+});
+
+// ---------- マイク ----------
+let audio = null;   // {ctx, stream, node, post}
+let listening = false, paused = false, wakeLock = null;
+let pending = null; // 聞き取った打球（ネット位置の入力待ち）
+let lastWave = null;
+
+async function startMic(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus("この端末・ブラウザではマイクが使えません（https で開いてください）", "err"); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:1}});
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ac = new AC({latencyHint: "interactive"}), src;
+    try { src = ac.createMediaStreamSource(stream); }
+    catch (e) {
+      // マイクとサンプリング周波数が違うと接続できない端末がある → マイクに合わせて作り直す
+      ac.close().catch(() => {});
+      const sr = (stream.getAudioTracks()[0].getSettings() || {}).sampleRate;
+      ac = new AC(sr ? {latencyHint: "interactive", sampleRate: sr} : {latencyHint: "interactive"});
+      src = ac.createMediaStreamSource(stream);
+    }
+    if (ac.state === "suspended") await ac.resume();
+    const mute = ac.createGain(); mute.gain.value = 0; mute.connect(ac.destination);
+    let node, post;
+    if (ac.audioWorklet && window.AudioWorkletNode) {
+      try {
+        await ac.audioWorklet.addModule("detector.js");
+        node = new AudioWorkletNode(ac, "shot-detector", {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1]});
+        node.port.onmessage = e => onDetect(e.data);
+        post = m => node.port.postMessage(m);
+      } catch (e) { node = null; }
+    }
+    if (!node) {
+      const det = new self.ShotDetector(ac.sampleRate);
+      node = ac.createScriptProcessor(1024, 1, 1);
+      node.onaudioprocess = e => { for (const m of det.process(e.inputBuffer.getChannelData(0))) onDetect(m); };
+      post = m => det.config(m);
+    }
+    src.connect(node); node.connect(mute);
+    audio = {ctx: ac, stream, node, src, post};
+    listening = true; paused = false;
+    applyDetector(true);
+    try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+    updateGo();
+    setStatus(`聞き取り中… ${clubOf(S.club).n}で打ってください`, "ok");
+    $("howto").hidden = true;
+  } catch (e) {
+    setStatus(e && e.name === "NotAllowedError" ? "マイクの使用が許可されていません。ブラウザの設定で許可してください" : "マイクを開けませんでした", "err");
+  }
+}
+function stopMic(){
+  listening = false;
+  if (audio) {
+    try { audio.post({armed:false}); audio.src.disconnect(); audio.node.disconnect(); } catch (e) {}
+    audio.stream.getTracks().forEach(t => t.stop());
+    audio.ctx.close().catch(() => {});
+    audio = null;
+  }
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  $("meterBar").style.width = "0";
+  updateGo();
+  setStatus("停止しました。", "");
+}
+function applyDetector(armed){
+  if (!audio) return;
+  audio.post({impactThr: impThr(), netThr: netThr(), netRatio: 2.5, armed: armed && !paused});
+}
+function meterPos(v){ const db = 20 * Math.log10(Math.max(v, 1e-4)); return Math.max(0, Math.min(1, (db + 60) / 60)); }
+function placeMarkers(){ $("mkImp").style.left = (meterPos(impThr()) * 100) + "%"; $("mkNet").style.left = (meterPos(netThr()) * 100) + "%"; }
+let levelHold = 0;
+function onDetect(m){
+  if (m.type === "level") {
+    levelHold = Math.max(m.v, levelHold * 0.85);
+    $("meterBar").style.width = (meterPos(levelHold) * 100) + "%";
+    return;
+  }
+  if (!listening || paused) return;
+  if (m.type === "impactOnly") { setStatus("打球音は聞こえましたが、ネットの音が聞き取れませんでした。「設定」でネット音の感度を上げてください", "err"); return; }
+  if (m.type === "shot") {
+    lastWave = m; drawWave();
+    const gap = m.gap / m.sr;
+    const rough = solveShot(gap, null, S.club);
+    if (!rough || rough.speed < 8 || rough.speed > 95) {
+      setStatus(`音の間隔 ${(gap * 1000).toFixed(0)}ms から初速を出せませんでした（ほかの音と取り違えた可能性）。ネットまでの距離も確認してください`, "err");
+      return;
+    }
+    if (navigator.vibrate) navigator.vibrate(30);
+    pending = {gap, club: S.club, t: Date.now()};
+    if (+S.ask) openNet(rough.speed); else finishShot(null);
+  }
+}
+function updateGo(){
+  const b = $("goBtn");
+  b.textContent = listening ? "■ 計測を止める" : "🎙 計測を始める";
+  b.classList.toggle("stop", listening);
+}
+$("goBtn").addEventListener("click", () => listening ? stopMic() : startMic());
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && listening) {
+    if (audio && audio.ctx.state === "suspended") audio.ctx.resume().catch(() => {});
+    try { if (navigator.wakeLock && !wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+  }
+});
+function setStatus(t, cls){ const s = $("status"); s.textContent = t; s.className = "status" + (cls ? " " + cls : ""); }
+
+// ---------- ネットの位置 ----------
+const ncv = $("netCv"), nctx = ncv.getContext("2d");
+let netTap = null, netGeom = null;
+function openNet(roughSpeed){
+  paused = true; applyDetector(true);
+  netTap = null; $("netOk").disabled = true;
+  $("netSpeed").textContent = `${spd(roughSpeed).toFixed(1)} ${sU()}`;
+  $("netSheet").hidden = false;
+  requestAnimationFrame(drawNet);
+}
+function closeNet(){ $("netSheet").hidden = true; pending = null; paused = false; applyDetector(true); }
+function drawNet(){
+  const W = +S.netW, H = +S.netH, D = +S.netDist;
+  const cw = ncv.clientWidth;
+  const s = Math.min((cw - 24) / W, (window.innerHeight * 0.5) / H);
+  const ch = H * s + 46;
+  ncv.style.height = ch + "px";
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  ncv.width = Math.round(cw * dpr); ncv.height = Math.round(ch * dpr);
+  nctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ox = cw / 2, oy = 10 + H * s;   // ボールの真正面・地面
+  netGeom = {s, ox, oy};
+  nctx.fillStyle = "#08100d"; nctx.fillRect(0, 0, cw, ch);
+  nctx.fillStyle = "#1d2b26"; nctx.fillRect(ox - W / 2 * s, 10, W * s, H * s);
+  nctx.strokeStyle = "rgba(255,255,255,.08)"; nctx.lineWidth = 1;
+  for (let g = 0.25; g < W; g += 0.25) { const x = ox - W / 2 * s + g * s; nctx.beginPath(); nctx.moveTo(x, 10); nctx.lineTo(x, oy); nctx.stroke(); }
+  for (let g = 0.25; g < H; g += 0.25) { const y = oy - g * s; nctx.beginPath(); nctx.moveTo(ox - W / 2 * s, y); nctx.lineTo(ox + W / 2 * s, y); nctx.stroke(); }
+  nctx.strokeStyle = "#9fb3aa"; nctx.lineWidth = 2; nctx.strokeRect(ox - W / 2 * s, 10, W * s, H * s);
+  // 打ち出し角の目安
+  nctx.font = "11px -apple-system,sans-serif"; nctx.setLineDash([4, 4]);
+  for (const ang of [10, 20, 30, 40]) {
+    const y = D * Math.tan(ang * DEG); if (y > H) break;
+    const py = oy - y * s;
+    nctx.strokeStyle = "rgba(240,181,74,.55)"; nctx.beginPath(); nctx.moveTo(ox - W / 2 * s, py); nctx.lineTo(ox + W / 2 * s, py); nctx.stroke();
+    nctx.fillStyle = "#f0b54a"; nctx.textAlign = "left"; nctx.fillText(ang + "°", ox - W / 2 * s + 4, py - 3);
+  }
+  for (const ang of [-10, -5, 5, 10]) {
+    const x = D * Math.tan(ang * DEG); if (Math.abs(x) > W / 2) continue;
+    const px = ox + x * s;
+    nctx.strokeStyle = "rgba(127,195,255,.35)"; nctx.beginPath(); nctx.moveTo(px, 10); nctx.lineTo(px, oy); nctx.stroke();
+    nctx.fillStyle = "#7fc3ff"; nctx.textAlign = "center"; nctx.fillText((ang > 0 ? "右" : "左") + Math.abs(ang) + "°", px, oy + 14);
+  }
+  nctx.setLineDash([]);
+  nctx.strokeStyle = "#fff"; nctx.beginPath(); nctx.moveTo(ox, oy); nctx.lineTo(ox, oy - 6); nctx.stroke();
+  nctx.fillStyle = "#fff"; nctx.textAlign = "center"; nctx.fillText("▲ ボールの正面", ox, oy + 32);
+  if (netTap) {
+    const px = ox + netTap.z * s, py = oy - netTap.y * s;
+    nctx.fillStyle = "rgba(70,209,138,.25)"; nctx.beginPath(); nctx.arc(px, py, 16, 0, 7); nctx.fill();
+    nctx.fillStyle = "#46d18a"; nctx.beginPath(); nctx.arc(px, py, 6, 0, 7); nctx.fill();
+    const la = Math.atan2(netTap.y, D) / DEG, dr = Math.atan2(netTap.z, D) / DEG;
+    nctx.fillStyle = "#fff"; nctx.font = "bold 13px -apple-system,sans-serif";
+    nctx.fillText(`約${la.toFixed(0)}° / ${Math.abs(dr) < 0.5 ? "まっすぐ" : (dr > 0 ? "右" : "左") + Math.abs(dr).toFixed(0) + "°"}`, px, py - 22 < 14 ? py + 30 : py - 22);
+  }
+}
+function netPointer(e){
+  if (!netGeom) return;
+  const r = ncv.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const W = +S.netW, H = +S.netH;
+  const z = Math.max(-W / 2, Math.min(W / 2, (x - netGeom.ox) / netGeom.s));
+  const hy = Math.max(0, Math.min(H, (netGeom.oy - y) / netGeom.s));
+  netTap = {z, y: hy}; $("netOk").disabled = false; drawNet();
+}
+ncv.addEventListener("pointerdown", e => { ncv.setPointerCapture(e.pointerId); netPointer(e); });
+ncv.addEventListener("pointermove", e => { if (e.buttons) netPointer(e); });
+$("netOk").addEventListener("click", () => { const t = netTap; $("netSheet").hidden = true; finishShot(t); });
+$("netSkip").addEventListener("click", () => { $("netSheet").hidden = true; finishShot(null); });
+$("netDiscard").addEventListener("click", () => { closeNet(); setStatus("その打球は捨てました。続けてどうぞ", ""); });
+$("netX").addEventListener("click", () => { closeNet(); setStatus("その打球は捨てました。続けてどうぞ", ""); });
+
+function finishShot(tap){
+  const p = pending; pending = null; paused = false; applyDetector(true);
+  if (!p) return;
+  const r = solveShot(p.gap, tap, p.club);
+  if (!r || r.speed < 8 || r.speed > 95) { setStatus("計算できませんでした。もう一度打ってください", "err"); return; }
+  const shot = buildShot({id: p.t + "" + Math.floor(Math.random() * 1000), t: p.t, club: p.club, src: "mic",
+    speed: r.speed, launch: r.launch, dir: r.dir, launchEst: !tap, shape: S.shape, gapMs: Math.round(p.gap * 10000) / 10});
+  shots.push(store(shot)); saveShots();
+  showShot(shot, true);
+  setStatus(`記録しました（${shots.length}球目）。続けて打てます`, "ok");
+}
+
+// ---------- 手入力 ----------
+function openManual(){
+  document.querySelectorAll(".uSpd").forEach(e => e.textContent = `(${sU()})`);
+  if (!$("mSpeed").value) fillSample();
+  $("manSheet").hidden = false;
+}
+function fillSample(){
+  const c = clubOf(S.club);
+  const ball = c.vref;
+  $("mSpeed").value = spd(ball).toFixed(1); $("mLaunch").value = c.launch; $("mDir").value = 0; $("mSpin").value = ""; $("mAxis").value = "";
+}
+$("manualBtn").addEventListener("click", openManual);
+$("manX").addEventListener("click", () => $("manSheet").hidden = true);
+$("mSample").addEventListener("click", fillSample);
+$("mGo").addEventListener("click", () => {
+  const v = parseFloat($("mSpeed").value), la = parseFloat($("mLaunch").value);
+  if (!(v > 0) || isNaN(la)) { toast("初速と打ち出し角を入れてください"); return; }
+  const speed = S.spdU === "mph" ? v / MPH : v;
+  const spinV = parseFloat($("mSpin").value), axV = parseFloat($("mAxis").value);
+  const t = Date.now();
+  const shot = buildShot({id: t + "" + Math.floor(Math.random() * 1000), t, club: S.club, src: "manual", speed, launch: la,
+    dir: parseFloat($("mDir").value) || 0, launchEst: false, shape: S.shape,
+    spinManual: spinV > 0, spin: spinV > 0 ? spinV : 0, axisManual: isNaN(axV) ? null : axV});
+  shots.push(store(shot)); saveShots();
+  $("manSheet").hidden = true;
+  showShot(shot, true);
+});
+
+// ---------- 履歴 ----------
+let histClub = "all";
+function renderHistory(){
+  const used = CLUBS.filter(c => shots.some(s => s.club === c.k));
+  if (histClub !== "all" && !used.some(c => c.k === histClub)) histClub = "all";
+  $("histClubs").innerHTML = `<button class="chip${histClub === "all" ? " on" : ""}" data-k="all">すべて</button>` +
+    used.map(c => `<button class="chip${c.k === histClub ? " on" : ""}" data-k="${c.k}">${c.n}</button>`).join("");
+  // 平均の表
+  const avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+  const sd = a => { const m = avg(a); return Math.sqrt(avg(a.map(x => (x - m) ** 2))); };
+  const rows = used.map(c => {
+    const a = shots.filter(s => s.club === c.k);
+    return `<tr><td>${c.n}</td><td>${a.length}</td><td><b>${dist(avg(a.map(s => s.carry))).toFixed(0)}</b></td><td>${dist(avg(a.map(s => s.total))).toFixed(0)}</td>` +
+      `<td>${spd(avg(a.map(s => s.speed))).toFixed(1)}</td><td>${avg(a.map(s => s.launch)).toFixed(1)}</td><td>±${dist(sd(a.map(s => s.sideTotal))).toFixed(0)}</td></tr>`;
+  });
+  $("sumTbl").innerHTML = rows.length
+    ? `<tr><th>クラブ</th><th>球数</th><th>キャリー</th><th>トータル</th><th>初速(${sU()})</th><th>打出角</th><th>左右</th></tr>` + rows.join("")
+    : `<tr><td class="empty">まだショットがありません</td></tr>`;
+  // 一覧
+  const list = shots.filter(s => histClub === "all" || s.club === histClub).slice().reverse();
+  $("histCount").textContent = list.length ? `${list.length}球` : "";
+  $("shotList").innerHTML = list.length ? list.slice(0, 300).map(s => {
+    const d = new Date(s.t);
+    return `<div class="shot" data-id="${s.id}"><div class="c">${clubOf(s.club).n}</div>` +
+      `<div class="m"><b>${dist(s.carry).toFixed(0)}</b> / ${dist(s.total).toFixed(0)}${dU()}　<span>${spd(s.speed).toFixed(1)}${sU()}・${s.launch.toFixed(1)}°・${Math.round(s.spin)}rpm</span><br>` +
+      `<span>${d.getMonth() + 1}/${d.getDate()} ${d.toLocaleTimeString("ja-JP", {hour:"2-digit", minute:"2-digit"})}${s.src === "manual" ? "・手入力" : ""}</span></div>` +
+      `<button class="del" data-del="${s.id}" aria-label="削除">×</button></div>`;
+  }).join("") : `<div class="empty">まだショットがありません</div>`;
+  drawDisp(list);
+}
+const CLUB_COLORS = ["#ffd54a","#ff8a65","#f06292","#ba68c8","#7986cb","#4fc3f7","#4dd0e1","#81c784","#aed581","#fff176","#ffb74d","#e0e0e0"];
+function drawDisp(list){
+  const c = $("dispCv"), x = c.getContext("2d");
+  const {w, h, dpr} = sizeCanvas(c);
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.fillStyle = "#1f5233"; x.fillRect(0, 0, w, h);
+  if (!list.length) return;
+  const maxX = Math.max(...list.map(s => s.endX || s.total)) * 1.1;
+  const minX = histClub === "all" ? 0 : Math.max(0, Math.min(...list.map(s => s.endX || s.total)) * 0.85);
+  const maxZ = Math.max(15, ...list.map(s => Math.abs(s.sideTotal))) * 1.2;
+  const sy = (h - 30) / (maxX - minX), sx = (w / 2 - 10) / maxZ, s = Math.min(sx, sy * 1.5);
+  const P = (px, pz) => [w / 2 + pz * s, h - 14 - (px - minX) * sy];
+  x.fillStyle = "#2a7444"; x.fillRect(w / 2 - 18 * s, 0, 36 * s, h);
+  const stp = gridStep(maxX), u = S.distU === "yd" ? YD : 1;
+  x.font = "11px -apple-system,sans-serif"; x.textAlign = "left";
+  for (let d = Math.ceil(minX / stp) * stp; d <= maxX; d += stp) { const [, py] = P(d, 0); x.strokeStyle = "rgba(255,255,255,.14)"; x.beginPath(); x.moveTo(0, py); x.lineTo(w, py); x.stroke(); x.fillStyle = "rgba(255,255,255,.7)"; x.fillText(Math.round(d / u) + dU(), 4, py - 3); }
+  x.strokeStyle = "rgba(255,255,255,.3)"; x.setLineDash([4, 6]); x.beginPath(); x.moveTo(w / 2, 0); x.lineTo(w / 2, h); x.stroke(); x.setLineDash([]);
+  for (const sh of list) {
+    const i = CLUBS.findIndex(c => c.k === sh.club);
+    const [px, py] = P(sh.endX || sh.total, sh.sideTotal);
+    dot2(x, px, py, 4.5, CLUB_COLORS[i % CLUB_COLORS.length]);
+  }
+  if (histClub !== "all") {
+    const ax = list.reduce((a, s) => a + (s.endX || s.total), 0) / list.length, az = list.reduce((a, s) => a + s.sideTotal, 0) / list.length;
+    const [px, py] = P(ax, az); x.strokeStyle = "#fff"; x.lineWidth = 2; x.beginPath(); x.moveTo(px - 7, py); x.lineTo(px + 7, py); x.moveTo(px, py - 7); x.lineTo(px, py + 7); x.stroke();
+  }
+}
+function dot2(x, px, py, r, c){ x.fillStyle = c; x.globalAlpha = .9; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.globalAlpha = 1; }
+$("histClubs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; histClub = b.dataset.k; renderHistory(); });
+$("shotList").addEventListener("click", e => {
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    shots = shots.filter(s => s.id !== del.dataset.del); saveShots();
+    if (current && current.id === del.dataset.del) current = null;
+    renderHistory(); return;
+  }
+  const row = e.target.closest(".shot"); if (!row) return;
+  const s = shots.find(x => x.id === row.dataset.id); if (!s) return;
+  setTab("vMeasure"); showShot(Object.assign({}, s), true);
+});
+$("clearBtn").addEventListener("click", () => {
+  if (!shots.length || !confirm(`${shots.length}球の記録をすべて消します。よろしいですか？`)) return;
+  shots = []; current = null; saveShots(); renderHistory(); toast("消しました");
+});
+$("csvBtn").addEventListener("click", async () => {
+  if (!shots.length) { toast("まだショットがありません"); return; }
+  const head = ["日時","クラブ","入力","ボール初速(m/s)","打ち出し角(°)","打ち出し方向(°)","スピン(rpm)","スピン軸(°)","キャリー(yd)","トータル(yd)","左右(yd)","最高到達点(yd)","落下角(°)","音の間隔(ms)"];
+  const rows = shots.map(s => [new Date(s.t).toLocaleString("ja-JP"), clubOf(s.club).n, s.src === "manual" ? "手入力" : "マイク",
+    s.speed.toFixed(1), s.launch.toFixed(1), s.launchEst ? "" : s.dir.toFixed(1), Math.round(s.spin), s.axis.toFixed(0),
+    (s.carry / YD).toFixed(1), (s.total / YD).toFixed(1), (s.sideTotal / YD).toFixed(1), (s.apex / YD).toFixed(1), s.land.toFixed(0), s.gapMs || ""]);
+  const csv = "﻿" + [head, ...rows].map(r => r.join(",")).join("\r\n");
+  const name = `danddo-lab-${new Date().toISOString().slice(0, 10)}.csv`;
+  const file = new File([csv], name, {type: "text/csv"});
+  try { if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:"弾道ラボの記録"}); return; } } catch (e) { if (e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+// ---------- 設定画面 ----------
+function bindNum(id, key){
+  const el = $(id); el.value = S[key];
+  el.addEventListener("change", () => { const v = parseFloat(el.value); if (!isNaN(v)) { S[key] = v; saveS(); onSettings(key); } else el.value = S[key]; });
+}
+function bindSeg(id, key, num){
+  const el = $(id);
+  const paint = () => { for (const b of el.children) b.classList.toggle("on", String(b.dataset.v) === String(S[key])); };
+  paint();
+  el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S[key] = num ? +b.dataset.v : b.dataset.v; saveS(); paint(); onSettings(key); });
+}
+bindNum("sNetDist", "netDist"); bindNum("sPhoneDist", "phoneDist"); bindNum("sNetW", "netW"); bindNum("sNetH", "netH");
+bindNum("sWind", "wind"); bindNum("sTemp", "temp"); bindNum("sAlt", "alt");
+bindSeg("sAsk", "ask", true); bindSeg("sFirm", "firm", true); bindSeg("sDistU", "distU"); bindSeg("sSpdU", "spdU"); bindSeg("sHand", "hand");
+$("sWindDir").value = S.windDir; $("sWindDir").addEventListener("change", e => { S.windDir = +e.target.value; saveS(); onSettings("windDir"); });
+for (const [id, key] of [["sImp", "imp"], ["sNet", "net"]]) {
+  $(id).value = S[key];
+  $(id).addEventListener("input", e => { S[key] = +e.target.value; saveS(); placeMarkers(); applyDetector(listening); });
+}
+function onSettings(key){
+  updatePill();
+  if (["wind", "windDir", "temp", "alt", "firm", "hand"].includes(key)) {
+    // 表示中のショットは今の条件で計算し直して見せる（記録は打ったときの条件のまま）
+    shots.forEach(s => delete s._sim);
+    if (current) { showShot(buildShot(Object.assign({}, current)), false); return; }
+  }
+  if (current) showShot(current, false); else drawScene();
+}
+function updatePill(){
+  const w = +S.wind;
+  const dirName = $("sWindDir").selectedOptions[0] ? $("sWindDir").selectedOptions[0].textContent : "";
+  $("envPill").textContent = w > 0 ? `風 ${dirName} ${w}m/s` : `ネット ${S.netDist}m`;
+}
+function drawWave(){
+  const c = $("waveCv"), x = c.getContext("2d");
+  const {w, h, dpr} = sizeCanvas(c);
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.fillStyle = "#08100d"; x.fillRect(0, 0, w, h);
+  if (!lastWave) { x.fillStyle = "#93a59c"; x.font = "12px -apple-system,sans-serif"; x.textAlign = "center"; x.fillText("計測を始めて打つと、ここに音の形が出ます", w / 2, h / 2); $("waveInfo").textContent = ""; return; }
+  const a = lastWave.wave, n = a.length, span = n * lastWave.waveStep;
+  const show = Math.min(span, lastWave.netAt + 0.12);
+  const px = t => t / show * w;
+  x.fillStyle = "#46d18a";
+  for (let i = 0; i < n; i++) {
+    const t = i * lastWave.waveStep; if (t > show) break;
+    const v = meterPos(a[i]); x.fillRect(px(t), h - v * (h - 6), Math.max(1, w / (show / lastWave.waveStep)), v * (h - 6));
+  }
+  x.fillStyle = "#fff"; x.fillRect(px(lastWave.impactAt), 0, 2, h);
+  x.fillStyle = "#7fc3ff"; x.fillRect(px(lastWave.netAt), 0, 2, h);
+  $("waveInfo").textContent = `音の間隔 ${(lastWave.gap / lastWave.sr * 1000).toFixed(1)}ms・打球音 ${Math.round(20 * Math.log10(lastWave.impactPeak)) || 0}dB・ネット音 ${Math.round(20 * Math.log10(lastWave.netPeak)) || 0}dB`;
+}
+
+// ---------- タブ・その他 ----------
+function setTab(id){
+  for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== id;
+  for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.t === id);
+  if (id === "vHistory") renderHistory();
+  if (id === "vSettings") drawWave();
+  if (id === "vMeasure") requestAnimationFrame(drawScene);
+  window.scrollTo(0, 0);
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setTab(b.dataset.t); });
+let toastT = 0;
+function toast(t){
+  let el = document.querySelector(".toast"); if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
+  el.textContent = t; clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 2400);
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("netSheet").hidden) closeNet(); $("manSheet").hidden = true; } });
+
+for (const b of $("viewSeg").children) b.classList.toggle("on", b.dataset.v === S.view);
+renderClubChips(); renderShapeChips(); placeMarkers(); updatePill();
+if (shots.length) { $("howto").hidden = true; showShot(Object.assign({}, shots[shots.length - 1]), false); } else drawScene();
+
+// テスト・確認用
+window.__dl = {simulate, solveShot, estSpin, envNow, onDetect: m => onDetect(m), get shots(){ return shots; }};
+})();
+</script>
+<script>
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  }
+</script>
+</body>
+</html>
