@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "インパクトチェック",
+  "short_name": "インパクト",
+  "description": "打球音を合図にインパクト前後の映像を切り出し、ダフリ・トップ・フェースの開閉を確認します",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1411",
+  "theme_color": "#0f1a16",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
