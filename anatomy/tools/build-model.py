@@ -1,17 +1,18 @@
-"""MediaPipe Hand Landmarker (Apache-2.0, Google) を、hand-detect.js が読む JSON に変換して model/ に置く。
+"""MediaPipe の手・全身・顔の検出モデル (Apache-2.0, Google) を、engine.js が読む JSON に変換して model/ に置く。
 使い方: pip install tflite numpy && python3 tools/build-model.py
 重みは元のまま（float16）で、計算グラフの書き方だけを変えている。"""
 import base64, io, json, os, urllib.request, zipfile
 import numpy as np, tflite
-URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
+URL = 'https://storage.googleapis.com/mediapipe-models/%s/float16/1/%s.task'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'model')
 OPN = {v: k for k, v in vars(tflite.BuiltinOperator).items() if isinstance(v, int)}
 ACT = {0: None, 1: 'relu', 3: 'relu6'}
+NAMES = {'hand': 'Hand', 'pose': 'Pose', 'face': 'Face'}
 OPT = {'CONV_2D': tflite.Conv2DOptions, 'DEPTHWISE_CONV_2D': tflite.DepthwiseConv2DOptions, 'MAX_POOL_2D': tflite.Pool2DOptions, 'ADD': tflite.AddOptions,
-       'FULLY_CONNECTED': tflite.FullyConnectedOptions, 'RESIZE_BILINEAR': tflite.ResizeBilinearOptions, 'CONCATENATION': tflite.ConcatenationOptions, 'MEAN': tflite.ReducerOptions}
+       'FULLY_CONNECTED': tflite.FullyConnectedOptions, 'RESIZE_BILINEAR': tflite.ResizeBilinearOptions, 'CONCATENATION': tflite.ConcatenationOptions, 'MEAN': tflite.ReducerOptions, 'DEPTH_TO_SPACE': tflite.DepthToSpaceOptions}
 DT = {tflite.TensorType.FLOAT32: 'f4', tflite.TensorType.FLOAT16: 'f2', tflite.TensorType.INT32: 'i4'}
 
-def convert(buf, name):
+def convert(buf, name, low=0):  # low: 入力の明るさの下限（0〜1 か -1〜1）
     m = tflite.Model.GetRootAs(buf, 0); g = m.Subgraphs(0)
     const, alias, ops, blob, used = {}, {}, [], bytearray(), {}
     for i in range(g.TensorsLength()):
@@ -30,6 +31,7 @@ def convert(buf, name):
             if hasattr(q, 'FilterWidth'): a['size'] = [q.FilterHeight(), q.FilterWidth()]
             if hasattr(q, 'AlignCorners'): a['align'] = bool(q.AlignCorners()); a['half'] = bool(q.HalfPixelCenters())
             if hasattr(q, 'Axis'): a['axis'] = q.Axis()
+            if hasattr(q, 'BlockSize'): a['block'] = q.BlockSize()
             if hasattr(q, 'KeepDims'): a['keep'] = bool(q.KeepDims())
         if k in ('PAD', 'RESIZE_BILINEAR', 'MEAN', 'RESHAPE'):  # 整数の引数は属性にする
             if k == 'RESHAPE': a['shape'] = [int(x) for x in g.Tensors(out[0]).ShapeAsNumpy()]
@@ -39,12 +41,18 @@ def convert(buf, name):
             if x in const and x not in used:
                 w = const[x].astype('<f2'); used[x] = [list(w.shape), len(blob) // 2]; blob += w.tobytes()
         ops.append([k, ins, out[0], a])
-    r = dict(source='MediaPipe Hand Landmarker float16/1, Apache-2.0, Google. Converted from TFLite to JSON; weights unchanged.',
+    r = dict(low=low, source='MediaPipe ' + NAMES[name[:4]] + ' Landmarker float16/1, Apache-2.0, Google. Converted from TFLite to JSON; weights unchanged.',
              input=[int(g.Inputs(0)), int(g.Tensors(g.Inputs(0)).ShapeAsNumpy()[1])], outputs=[int(x) for x in g.OutputsAsNumpy()], consts=used, ops=ops,
              float16_base64=base64.b64encode(blob).decode())
     p = os.path.join(OUT, name); json.dump(r, open(p, 'w')); print(name, os.path.getsize(p), 'bytes')
 
 os.makedirs(OUT, exist_ok=True)
-z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(URL).read()))
+def task(folder, name):
+    return zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(URL % (folder + '/' + name, name)).read()))
+z = task('hand_landmarker', 'hand_landmarker')
 convert(z.read('hand_detector.tflite'), 'hand-detector.json')
 convert(z.read('hand_landmarks_detector.tflite'), 'hand-landmark.json')
+convert(task('pose_landmarker', 'pose_landmarker_full').read('pose_landmarks_detector.tflite'), 'pose-landmark.json')
+z = task('face_landmarker', 'face_landmarker')
+convert(z.read('face_detector.tflite'), 'face-detector.json', -1)
+convert(z.read('face_landmarks_detector.tflite'), 'face-landmark.json')

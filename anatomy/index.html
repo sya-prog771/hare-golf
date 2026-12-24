@@ -8,9 +8,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b2226);--ink:light-dark(#10292d,#eaf4f3);--soft:light-dark(#4b6468,#a5c0c1);--line:light-dark(#cfdcdc,#28474c);--field:#0e4a52;--deep:#093239;--hot:light-dark(#b8322a,#ff9a86);
---bone:#f6ead0;--muscle:#d5493f;--tendon:#a8e0f7;--ligament:#c39bf0;--nerve:#ffd438;--vein:#6d8cf0;--artery:#f0453a;--vessel:linear-gradient(90deg,#f0453a 50%,#6d8cf0 50%)}
+--bone:#f6ead0;--muscle:#d5493f;--tendon:#a8e0f7;--ligament:#c39bf0;--nerve:#ffd438;--organ:#e58f7a;--vein:#6d8cf0;--artery:#f0453a;--vessel:linear-gradient(90deg,#f0453a 50%,#6d8cf0 50%)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-.real{--bone:#ead8ae;--muscle:#b8392f;--tendon:#ffffff;--ligament:#dba98e;--nerve:#f2cf55;--vein:#5a6fae;--artery:#c8352c;--vessel:linear-gradient(90deg,#c8352c 50%,#5a6fae 50%)}
+.real{--bone:#ead8ae;--muscle:#b8392f;--tendon:#ffffff;--ligament:#dba98e;--nerve:#f2cf55;--organ:#c47a68;--vein:#5a6fae;--artery:#c8352c;--vessel:linear-gradient(90deg,#c8352c 50%,#5a6fae 50%)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -20,7 +20,7 @@ button,label.btn{font:inherit;font-weight:700;min-height:44px;border:0;border-ra
 header{background:var(--field);color:#fff;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px}
 h1{font-size:22px;line-height:1.1;font-weight:900;margin:0 auto 0 0}
 h1 small{display:block;font-size:14px;font-weight:500;margin-top:4px}
-header select{font:inherit;min-height:44px;border-radius:8px}
+header select{font:inherit;font-weight:700;min-height:44px;border-radius:8px;border:0;padding:0 8px;background:#fff;color:#093239;max-width:100%}
 .btn{background:#fff;color:#093239}.btn.main{background:var(--nerve)}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 #stage{position:relative;background:var(--field);height:58svh;min-height:380px;overflow:hidden}
@@ -95,7 +95,17 @@ details{margin-top:22px;border-top:1px solid var(--line)}summary{min-height:48px
   <p class="note">標準的な解剖図を写真の関節位置に合わせた推定です。写真に体の中が写っているわけではなく、実際の位置や形には個人差があります。学習用のため、診断には使えません。写真は端末の中だけで処理し、送信も保存もしません。</p>
 </section>
 <script src="parts/hand-dorsum.js"></script>
+<script src="engine.js"></script>
 <script src="hand-detect.js"></script>
+<script src="body-detect.js"></script>
+<script src="body-kit.js"></script>
+<script src="parts/palm.js"></script>
+<script src="parts/arm.js"></script>
+<script src="parts/info-arm.js"></script>
+<script src="parts/leg.js"></script>
+<script src="parts/info-leg.js"></script>
+<script src="parts/trunk.js"></script>
+<script src="parts/info-trunk.js"></script>
 <script src="real.js"></script>
 <script src="app.js"></script>
 </body>
