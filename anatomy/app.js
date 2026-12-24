@@ -3,13 +3,13 @@
 const $ = id => document.getElementById(id), svg = $('svg');
 const COLOR = { bone: '--bone', muscle: '--muscle', tendon: '--tendon', ligament: '--ligament', nerve: '--nerve' };
 const EDGE = { bone: '#8b7446', muscle: '#6d1410', tendon: '#14506b', ligament: '#4a2486', nerve: '#6b4e00' };
-let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0;
+let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0, girth = null;
 const on = new Set(['bone', 'muscle', 'tendon']);
 const layerOf = id => shapes.find(s => s.id === id)?.layer;
 
 // ---- 描画 ----
 function draw() {
-  shapes = part.build(lm);
+  shapes = part.build(lm, girth);
   $('frame').setAttribute('width', size[0]); $('frame').setAttribute('height', size[1]);
   const px = Math.max(size[0], size[1]) / 1300;
   $('over').innerHTML = shapes.filter(s => on.has(s.layer) || s.id === sel).map(s => {
@@ -175,6 +175,7 @@ async function load(file) {
   $('over').innerHTML = $('dots').innerHTML = $('tag').innerHTML = ''; sel = null; here = [];
   // 見つからないときのために、標準の形を写真の中央に置いておく
   const s = Math.min(size[0] / part.size[0], size[1] / part.size[1]) * .9;
+  girth = null;
   lm = part.sample.map(p => [size[0] / 2 + (p[0] - part.size[0] / 2) * s, size[1] / 2 + (p[1] - part.size[1] / 2) * s]);
   fit(); show(); $('tag').innerHTML = '';
   let why = '手を見つけられませんでした。指を開いて、明るい場所で手全体が入るように撮った写真を選んでください。';
@@ -182,7 +183,7 @@ async function load(file) {
     message('手の位置を調べています');
     const r = await detectors[part.detector](cv, n => my === job && message(n === null ? '手の位置を調べています' : `初回だけの準備中（${(n / 1e6).toFixed(1)} / 約10 MB）`));
     if (my !== job) return;
-    if (r) { lm = r.points; focusOn(); draw(); message(part.check?.(lm, r.hand)); return; }
+    if (r) { lm = r.points; girth = r.girth; focusOn(); draw(); message(part.check?.(lm, r.hand)); return; }
   } catch (e) { console.error(e); why = '自動で合わせられませんでした。通信状態を確かめて、もう一度写真を選んでください。'; }
   if (my === job) message(why, ['自分で合わせる', () => setEdit(true)]);
 }
@@ -228,7 +229,7 @@ for (const id of ['native', 'pick']) $(id).onchange = e => { const f = e.target.
 
 // ---- 開始 ----
 function open(p) {
-  job++; part = p; lm = p.sample.map(q => [...q]); size = [...p.size]; editing = false; sel = p.start; here = [];
+  job++; part = p; girth = null; lm = p.sample.map(q => [...q]); size = [...p.size]; editing = false; sel = p.start; here = [];
   $('partName').textContent = p.name; $('photo').innerHTML = p.drawSample(lm);
   shapes = p.build(lm); layers(); fit(); draw(); show(); list();
   message(p.guide, ['閉じる', () => message()]);

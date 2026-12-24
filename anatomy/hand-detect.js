@@ -111,30 +111,100 @@ async function search(src) {
     if (top.score > .9) break;
   }
   if (!top || top.score < .5) return null;
-  return { points: [...top.points, forearm(src, top.points)], hand: { categoryName: top.right > .5 ? 'Right' : 'Left', score: Math.max(top.right, 1 - top.right) } };
+  // 枠を少しずつ変えて何度も測り、中央の値をとる
+  const seen = [top.points], b0 = around(top.points);
+  for (const [k, r, x, y] of [[1, .12, 0, 0], [1, -.12, 0, 0], [1.12, 0, .03, 0], [.93, 0, -.03, 0], [1.05, .06, 0, .03], [1.05, -.06, 0, -.03]]) {
+    const h = await joints(src, { x: b0.x + x * b0.size, y: b0.y + y * b0.size, size: b0.size * k, rot: b0.rot + r }); if (h.score > .5) seen.push(h.points);
+  }
+  const mid = top.points.map((_, i) => [0, 1].map(k => { const v = seen.map(p => p[i][k]).sort((a, b) => a - b), n = v.length; return (v[(n - 1) >> 1] + v[n >> 1]) / 2; }));
+  return { ...refine(src, mid), hand: { categoryName: top.right > .5 ? 'Right' : 'Left', score: Math.max(top.right, 1 - top.right) } };
 }
 
-// 前腕の向き：手の甲の肌色に近い色が、手首の先のどちらへ続いているかを調べる
-function forearm(src, p) {
-  const g = src.getContext('2d', { willReadFrequently: true }), { data, width: W, height: H } = g.getImageData(0, 0, src.width, src.height);
-  const px = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return null; const i = (y * W + x) * 4, s = data[i] + data[i + 1] + data[i + 2] + 1; return [data[i] / s, data[i + 1] / s, s / 765]; };
-  const skin = [];
-  for (const k of [5, 9, 13, 17]) for (let t = .15; t < .95; t += .05) { const q = px(p[0][0] + (p[k][0] - p[0][0]) * t, p[0][1] + (p[k][1] - p[0][1]) * t); if (q) skin.push(q); }
-  const [ox, oy] = p[0], ax = ox - p[9][0], ay = oy - p[9][1], len = Math.hypot(ax, ay), base = Math.atan2(ay, ax), straight = [ox + ax * .4, oy + ay * .4];
-  if (skin.length < 20) return straight;
-  const med = [0, 1, 2].map(k => skin.map(q => q[k]).sort((a, b) => a - b)[skin.length >> 1]);
-  const like = q => Math.exp(-(((q[0] - med[0]) / .045) ** 2 + ((q[1] - med[1]) / .03) ** 2 + ((q[2] - med[2]) / .3) ** 2) / 2);
-  const deg = [], val = [];
-  for (let a = -80; a <= 80; a += 4) {
-    let s = 0, n = 0; const r = base + a * Math.PI / 180;
-    for (let d = .28; d <= .62; d += .02) { const q = px(ox + Math.cos(r) * len * d, oy + Math.sin(r) * len * d); if (q) { s += like(q); n++; } }
-    deg.push(a); val.push(n > 12 ? s / n : 0); // 手首の先がほとんど写っていない向きは使わない
+// ---- 輪郭合わせ ----
+// 関節の近くの色と背景の色を写真ごとに学び、手の形を切り出す
+function clusters(px, K = 5) {
+  let c = Array.from({ length: K }, (_, i) => px[Math.floor((i + .5) * px.length / K)].slice()), g;
+  for (let it = 0; it < 8; it++) {
+    g = c.map(() => ({ n: 0, s: [0, 0, 0], q: [0, 0, 0] }));
+    for (const p of px) { let b = 0, bd = 1e9; c.forEach((m, i) => { const d = (p[0] - m[0]) ** 2 + (p[1] - m[1]) ** 2 + (p[2] - m[2]) ** 2; if (d < bd) { bd = d; b = i; } }); const t = g[b]; t.n++; for (let k = 0; k < 3; k++) { t.s[k] += p[k]; t.q[k] += p[k] ** 2; } }
+    c = c.map((m, i) => g[i].n ? g[i].s.map(v => v / g[i].n) : m);
   }
-  const fair = deg.map((a, i) => Math.abs(a) <= 60 ? val[i] : 0), top = Math.max(...fair); if (top < .35) return straight;
-  let lo = fair.indexOf(top), hi = lo; while (lo > 0 && val[lo - 1] > top * .55) lo--; while (hi < val.length - 1 && val[hi + 1] > top * .55) hi++;
-  if (val.filter(v => v).length < 30 || deg[hi] - deg[lo] > 120) return straight; // 背景も肌に近い色で、見分けられない
-  const r = base + Math.max(-45, Math.min(45, (deg[lo] + deg[hi]) / 2)) * Math.PI / 180;
-  return [ox + Math.cos(r) * len * .4, oy + Math.sin(r) * len * .4];
+  return c.map((m, i) => { const v = m.map((x, k) => Math.max(18, g[i].n ? g[i].q[k] / g[i].n - x * x : 18)); return { m, v, w: Math.log((g[i].n + 1) / px.length) - .5 * v.reduce((a, x) => a + Math.log(x), 0) }; }).filter((_, i) => g[i].n > 5);
+}
+const fits = (gs, p) => { let b = -1e9; for (const { m, v, w } of gs) b = Math.max(b, w - .5 * ((p[0] - m[0]) ** 2 / v[0] + (p[1] - m[1]) ** 2 / v[1] + (p[2] - m[2]) ** 2 / v[2])); return b; };
+const segDist = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [0, 9], [9, 10], [10, 11], [11, 12], [0, 13], [13, 14], [14, 15], [15, 16], [0, 17], [17, 18], [18, 19], [19, 20], [1, 5], [5, 9], [9, 13], [13, 17]];
+
+function silhouette(src, p) { // 手の長さ（手首〜中指の付け根）が160pxになる大きさで調べる
+  const L = Math.hypot(p[9][0] - p[0][0], p[9][1] - p[0][1]), k = Math.min(1, 160 / L), W = Math.round(src.width * k), H = Math.round(src.height * k), l = L * k;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data, q = p.map(a => [a[0] * k, a[1] * k]);
+  const at = i => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]], ax = [(q[9][0] - q[0][0]) / l, (q[9][1] - q[0][1]) / l];
+  const zone = new Uint8Array(W * H), fg = [], bg = []; // 1 手、2 背景、0 未定
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let m = 1e9, thin = 1e9; BONES.forEach(([a, b], i) => { const e = segDist(x, y, q[a], q[b]); m = Math.min(m, e); if (i > 0) thin = Math.min(thin, e); });
+    const ahead = (x - q[0][0]) * ax[0] + (y - q[0][1]) * ax[1], i = y * W + x;
+    if (thin < l * .045) { zone[i] = 1; if ((x + y) % 2) fg.push(at(i)); }
+    else if (m > l * .32 && ahead > -l * .05) { zone[i] = 2; if (!(x % 3) && !(y % 3)) bg.push(at(i)); }
+  }
+  if (fg.length < 200 || bg.length < 200) return null;
+  const F = clusters(fg), B = clusters(bg, 8), raw = new Float32Array(W * H), soft = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) { const c = at(i); raw[i] = zone[i] === 1 ? 6 : Math.max(-6, Math.min(6, fits(F, c) - fits(B, c))); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0, n = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (x + a >= 0 && x + a < W && y + b >= 0 && y + b < H) { s += raw[(y + b) * W + x + a]; n++; } soft[y * W + x] = s / n; }
+  // 手らしさが strict を超える範囲の輪郭。背景に似た色があるときは厳しくして使う
+  const cut = strict => {
+  const mask = new Uint8Array(W * H), todo = []; for (let i = 0; i < W * H; i++) if (zone[i] === 1) { mask[i] = 1; todo.push(i); } // 手とつながった部分だけ残す
+  while (todo.length) { const i = todo.pop(), x = i % W; for (const j of [x && i - 1, x < W - 1 && i + 1, i - W, i + W]) if (j > 0 && j < W * H && soft[j] > strict && !mask[j]) { mask[j] = 1; todo.push(j); } }
+  // c から n の向きへ進み、輪郭までの距離（元の写真のpx）。写真の外や上限まで続けば null
+  const edge = (c, n, max) => {
+    for (let t = 0, out = 0; t <= max * k; t += .5) { const x = Math.round(c[0] * k + n[0] * t), y = Math.round(c[1] * k + n[1] * t); if (x < 0 || y < 0 || x >= W || y >= H) return null; if (mask[y * W + x]) out = 0; else if ((out += .5) >= 2) return (t - 1.5) / k; }
+    return null;
+  };
+  return edge;
+  };
+  return [0, .7, 1.4, 2.2, 3].map(cut);
+}
+
+function refine(src, p) {
+  const U = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; }, go = (a, n, d) => [a[0] + n[0] * d, a[1] + n[1] * d];
+  const axis = U(p[0], p[9]), W = Math.hypot(p[17][0] - p[5][0], p[17][1] - p[5][1]), L = Math.hypot(p[9][0] - p[0][0], p[9][1] - p[0][1]);
+  const sg = axis[0] * (p[17][1] - p[5][1]) - axis[1] * (p[17][0] - p[5][0]) >= 0 ? 1 : -1, ulnar = v => [-v[1] * sg, v[0] * sg], neg = v => [-v[0], -v[1]];
+  const plain = () => { const n = ulnar(axis); return { points: [...p, go(p[0], axis, -.4 * L), go(p[0], n, -.5 * W), go(p[0], n, .5 * W)], girth: null }; };
+  let sets = null; try { sets = silhouette(src, p); } catch (e) { console.warn(e); }
+  if (!sets) return plain(); // 輪郭が取れなければ関節の位置だけで合わせる
+  const s = { edge: sets[0] }, q = p.map(a => [...a]), clamp = (v, m) => Math.max(-m, Math.min(m, v)), girth = [];
+  // 指：両側の輪郭の真ん中へ関節を寄せ、太さも測る
+  for (let f = 0; f < 5; f++) {
+    const j = f * 4 + 1, w = W * (f ? .27 : .32), sizes = [];
+    const centre = (c, dir) => { const n = ulnar(dir), a = s.edge(c, n, w * 1.1), b = s.edge(c, neg(n), w * 1.1); if (a === null || b === null || a + b < w * .55 || a + b > w * 1.45) return null; sizes.push(a + b); return go(c, n, clamp((a - b) / 2, w * .3)); };
+    for (const i of f ? [j + 1, j + 2] : [j + 2]) q[i] = centre(p[i], U(p[i - 1], p[i + 1])) ?? q[i];
+    for (const t of [.35, .5, .65]) centre([0, 1].map(k => p[j + 1][k] + (p[j + 2][k] - p[j + 1][k]) * t), U(p[j + 1], p[j + 2]));
+    const last = U(q[j + 2], p[j + 3]), pad = go(p[j + 3], last, -w * .25), mid = centre(pad, last) ?? pad, dir = U(q[j + 2], mid), end = s.edge(mid, dir, w * 1.4);
+    q[j + 3] = go(mid, dir, end === null ? w * .25 : Math.max(w * .05, Math.min(w * .7, end - w * .22)));
+    sizes.sort((a, b) => a - b); girth.push(sizes.length > 1 ? Math.max(.8, Math.min(1.3, sizes[sizes.length >> 1] / w)) : 1);
+  }
+  // 手のひらの両ふち：付け根の関節が輪郭に寄りすぎ・離れすぎなら直す
+  const n9 = ulnar(axis);
+  for (const [i, n] of [[17, n9], [5, neg(n9)]]) { const e = s.edge(p[i], n, W * .4); if (e !== null) q[i] = go(p[i], n, clamp(e - W * .18, W * .07)); }
+  // 前腕：手首から先へ、両側の輪郭の真ん中をたどる
+  const runs = []; // 厳しさごとの結果。長くたどれたものの中央の向きを使う
+  const bend = u => Math.atan2(-axis[0] * u[1] + axis[1] * u[0], -axis[0] * u[0] - axis[1] * u[1]);
+  for (const edge of sets) {
+    let c = p[0], dir = neg(axis); const path = [];
+    for (let d = .1; d <= .65; d += .06) {
+      const x = go(c, dir, L * .06 * (path.length ? 1 : 1.7)), n = ulnar(neg(dir)), a = edge(x, n, W * 1.1), b = edge(x, neg(n), W * 1.1);
+      if (a === null || b === null || a + b < W * .6 || a + b > W * 1.8) break;
+      c = go(x, n, clamp((a - b) / 2, W * .16)); path.push(c);
+      dir = U(path.length > 3 ? path[path.length - 4] : p[0], c);
+    }
+    if (path.length >= 2) runs.push({ n: path.length, a: bend(U(p[0], c)), edge });
+  }
+  const most = Math.max(...runs.map(x => x.n)), good = runs.filter(x => x.n >= most - 1).sort((a, b) => a.a - b.a), pick = good[good.length >> 1];
+  const wristEdge = pick?.edge ?? sets[0], t = clamp(pick?.a ?? 0, .75), fore = go(p[0], [-axis[0] * Math.cos(t) + axis[1] * Math.sin(t), -axis[1] * Math.cos(t) - axis[0] * Math.sin(t)], .4 * L);
+  // 手首の幅：手と前腕の中間の向きで測る
+  const across = ulnar(U(fore, go(p[0], axis, .4 * L))); let r = wristEdge(p[0], neg(across), W * .95), u = wristEdge(p[0], across, W * .95);
+  const sane = v => v !== null && v > W * .36 && v < W * .75 ? v : W * .5; r = sane(r); u = sane(u);
+  return { points: [...q, fore, go(p[0], across, -r), go(p[0], across, u)], girth };
 }
 
 let P, L, ready;

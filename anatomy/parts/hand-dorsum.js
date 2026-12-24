@@ -28,7 +28,7 @@ function curve(p, closed) {
   return closed ? d + 'Z' : d;
 }
 
-function geometry(lm) {
+function geometry(lm, girth) { // girth：指ごとの太さ（標準を1とする）
   const wrist = lm[0], fore = lm[21];
   const mcp = [lm[5], lm[9], lm[13], lm[17]];
   const d = unit(sub(mix(lm[9], lm[13], .3), wrist));
@@ -36,14 +36,13 @@ function geometry(lm) {
   const sg = cross >= 0 ? 1 : -1;                 // 右手・左手で左右を入れ替える
   const side = v => [-v[1] * sg, v[0] * sg];      // 進行方向に対して小指側
   const W = len(sub(lm[17], lm[5])), mm = W / 60; // 2〜5指のMCP間を約60mmとみなす
-  const e = side(d);
   const top = u => { const i = Math.max(0, Math.min(2, Math.floor(u * 3))); return mix(mcp[i], mcp[i + 1], u * 3 - i); };
   // 手のひら座標：u=0 示指側 → 1 小指側、v=0 手首 → 1 指の付け根、v<0 前腕
   const P = (u, v) => {
-    const w = (u - .47) * W * .82;
-    if (v >= 0) return mix(add(wrist, e, w), top(u), v);
-    const across = unit(mix(e, side(unit(sub(wrist, fore))), Math.min(1, -v / .12)));  // 手首を曲げていれば前腕に沿わせる
-    return add(add(wrist, across, w), sub(fore, wrist), -v / .4);
+    const edge = mix(lm[22], lm[23], (u + .14) / 1.22);                              // 手首の両ふちに合わせる
+    if (v >= 0) return mix(edge, top(u), v);
+    const across = side(unit(sub(wrist, fore))), o = sub(edge, wrist), k = o[0] * across[0] + o[1] * across[1]; // 手首を曲げていれば前腕に沿わせる
+    return add(mix(edge, add(wrist, across, k), Math.min(1, -v / .12)), sub(fore, wrist), -v / .4);
   };
   const base = [lm[1], P(.13, .36), P(.4, .37), P(.63, .36), P(.86, .34)];
   const chain = FN.map((_, f) => [base[f], ...(f ? [1, 2, 3, 4] : [2, 3, 4]).map(j => lm[f * 4 + j])]);
@@ -54,13 +53,13 @@ function geometry(lm) {
     let v = dir(i);
     if (t < .25 && i > 0) v = unit(mix(dir(i - 1), v, .5 + t * 2));
     if (t > .75 && i < c.length - 2) v = unit(mix(v, dir(i + 1), (t - .75) * 2));
-    return add(mix(c[i], c[i + 1], t), side(v), off * mm * (f === 4 ? .85 : 1));
+    return add(mix(c[i], c[i + 1], t), side(v), off * mm * (girth ? 1 + (girth[f] * (f === 4 ? .97 : 1) - 1) * Math.max(0, Math.min(1, s * 2 + .6)) : f === 4 ? .85 : 1));
   };
   return { P, C, mm };
 }
 
-function build(lm) {
-  const { P, C, mm } = geometry(lm), out = [];
+function build(lm, girth) {
+  const { P, C, mm } = geometry(lm, girth), out = [];
   const put = (id, layer, z, ...shapes) => out.push({ id, layer, z, shapes });
   const fill = pts => ({ d: curve(pts, true) });
   const line = (w, ...pts) => ({ d: curve(pts), w: w * mm });
@@ -229,13 +228,13 @@ def('dbun', '尺骨神経手背枝', 'しゃっこつしんけいしゅはいし
 def('median', '固有掌側指神経の背側枝（正中神経）', 'こゆうしょうそくししんけいのはいそくし', 'Dorsal branches of proper palmar digital nerves', '手のひら側から指のわきを回り、第2関節より先の甲側へ出る。', '人差し指・中指・薬指の親指側半分の、指先に近い甲側と爪のまわりの感覚を伝える。', ['手根管症候群', '手首の手のひら側で正中神経が圧迫され、親指から薬指がしびれる。'], ['指神経損傷', '指のわきの切り傷で、指先の感覚が鈍くなる。']);
 def('pin', '後骨間神経の終末枝', 'こうこっかんしんけいのしゅうまつし', 'Terminal branch of the posterior interosseous nerve', '第4区画の底を通り、手首の甲側の関節包に終わる。', '手首の関節の感覚を伝える。皮膚の感覚は受け持たない。', ['手首の甲側の慢性的な痛み', 'この枝が痛みを伝えるため、治療で切除されることがある。']);
 
-const template = [[470, 1010], [335, 925], [240, 800], [172, 690], [118, 600], [345, 610], [312, 455], [297, 350], [287, 255], [462, 585], [457, 405], [455, 287], [455, 185], [572, 607], [592, 442], [602, 332], [611, 238], [670, 660], [722, 535], [750, 455], [774, 380], [474, 1185]];
+const template = [[470, 1010], [335, 925], [240, 800], [172, 690], [118, 600], [345, 610], [312, 455], [297, 350], [287, 255], [462, 585], [457, 405], [455, 287], [455, 185], [572, 607], [592, 442], [602, 332], [611, 238], [670, 660], [722, 535], [750, 455], [774, 380], [474, 1185], [345, 1012], [598, 1006]];
 
 (window.PARTS ??= []).push({
   id: 'hand-dorsum', name: '手の甲',
   guide: '手の甲を上に向け、指を軽く開いて、手首まで入るように真上から撮ってください。',
   detector: 'hand',
-  points: ['手首', ...['CM関節', 'MP関節', 'IP関節', '先'].map(s => '親指の' + s), ...COMMON.slice(1).flatMap(n => ['MP関節', 'PIP関節', 'DIP関節', '先'].map(s => n + 'の' + s)), '前腕'],
+  points: ['手首', ...['CM関節', 'MP関節', 'IP関節', '先'].map(s => '親指の' + s), ...COMMON.slice(1).flatMap(n => ['MP関節', 'PIP関節', 'DIP関節', '先'].map(s => n + 'の' + s)), '前腕', '手首の親指側', '手首の小指側'],
   // この2点を動かすと全体がついてくる
   anchors: [0, 12],
   size: [1000, 1300], sample: template, start: 'edc', build, info,

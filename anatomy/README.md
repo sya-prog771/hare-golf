@@ -4,7 +4,7 @@
 
 - `index.html` / `app.js` … 共通の本体（写真、検出、重ね描き、タップ、位置の手直し）
 - `parts/hand-dorsum.js` … 手の甲のデータ
-- `hand-detect.js` … 写真から手の21関節と前腕の向きを見つける（計算は端末の中だけ）
+- `hand-detect.js` … 写真から手の21関節を見つけ、輪郭から指の太さ・手首の幅・前腕の向きを合わせる（計算は端末の中だけ）
 - `lib/` … TensorFlow.js 4.22.0（Apache-2.0）
 - `model/` … MediaPipe Hand Landmarker（Apache-2.0）をJSONに変換したもの。約10MBあるため git には入れず、`tools/build-model.py` で作る
 
