@@ -205,7 +205,32 @@ async function load(file) {
   } catch (e) { console.error(e); why = '自動で合わせる機能を使えませんでした。'; }
   if (my === job) setEdit(true, why);
 }
-for (const id of ['shoot', 'pick']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f); };
+// ---- カメラ ----
+// ページ内のカメラを使う。使えない環境では端末のカメラか写真選択に任せる
+let stream = null, asking = false;
+function stopCam() { stream?.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; $('cam').hidden = true; }
+$('shoot').onclick = async () => {
+  if (stream || asking) return;
+  if (!navigator.mediaDevices?.getUserMedia) { $('native').click(); return; }
+  asking = true; message('カメラを準備しています');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+    $('video').srcObject = stream; $('cam').hidden = false; message(part.guide);
+    await $('video').play();
+  } catch (e) {
+    stopCam();
+    message(e.name === 'NotFoundError' ? 'カメラが見つかりませんでした。' : 'この画面ではカメラを使えませんでした。スマホのカメラで先に撮ってから、その写真を選んでください。', ['写真を選ぶ', () => $('native').click()]);
+  } finally { asking = false; }
+};
+$('camStop').onclick = () => { stopCam(); message(); $('shoot').focus(); };
+$('snap').onclick = () => {
+  const v = $('video'); if (!v.videoWidth) return;
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0); stopCam();
+  c.toBlob(b => b ? load(b) : message('撮影できませんでした。もう一度お試しください。'), 'image/jpeg', .92);
+};
+addEventListener('pagehide', stopCam);
+for (const id of ['native', 'pick']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) { stopCam(); load(f); } };
 
 // ---- 開始 ----
 function open(p) {

@@ -50,6 +50,9 @@ dl{margin:4px 0 0}dt{font-weight:700;color:var(--hot)}dd{margin:0 0 10px;max-wid
 details{margin-top:22px;border-top:1px solid var(--line)}summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer}
 #list div{display:flex;flex-wrap:wrap;gap:6px}#list h3{margin:12px 0 6px}
 .note{font-size:14px;color:var(--soft);border-top:1px solid var(--line);padding-top:12px;margin-top:12px!important}
+#cam{position:absolute;inset:0;z-index:2;background:#000}#cam video{width:100%;height:100%;object-fit:contain;display:block}
+#cam div{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:14px}
+#cam button{background:#fff;color:#093239;min-height:52px;padding:0 22px}#cam #snap{background:var(--nerve);min-width:120px}
 /* 図 */
 .s path{stroke-linejoin:round;stroke-linecap:round}
 .dim{opacity:.5}
@@ -67,13 +70,15 @@ details{margin-top:22px;border-top:1px solid var(--line)}summary{min-height:48px
 <header>
   <h1>からだ透視図鑑<small id="partName"></small></h1>
   <select id="part" aria-label="部位" hidden></select>
-  <label class="btn main">写真を撮る<input id="shoot" type="file" accept="image/*" capture="environment"></label>
+  <button class="btn main" id="shoot">写真を撮る</button>
+  <input id="native" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
   <label class="btn">写真を選ぶ<input id="pick" type="file" accept="image/*"></label>
 </header>
 <main>
   <p id="msg" role="status" hidden></p>
   <div id="stage">
     <svg id="svg" role="img" aria-label="写真と解剖図"><g id="photo"></g><clipPath id="clip"><rect id="frame"/></clipPath><g clip-path="url(#clip)"><g id="over"></g></g><g id="tag"></g><g id="dots"></g></svg>
+    <div id="cam" hidden><video id="video" playsinline muted autoplay></video><div><button id="camStop">やめる</button><button id="snap">撮影</button></div></div>
     <div id="zoom"><button id="zin" aria-label="拡大">＋</button><button id="zout" aria-label="縮小">−</button><button id="zfit">全体</button></div>
   </div>
   <div id="layers" role="group" aria-label="表示する組織"></div>
