@@ -7,7 +7,7 @@ URL = 'https://storage.googleapis.com/mediapipe-models/%s/float16/1/%s.task'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'model')
 OPN = {v: k for k, v in vars(tflite.BuiltinOperator).items() if isinstance(v, int)}
 ACT = {0: None, 1: 'relu', 3: 'relu6'}
-NAMES = {'hand': 'Hand', 'pose': 'Pose', 'face': 'Face'}
+NAMES = {'hand': 'Hand', 'pose': 'Pose', 'face': 'Face', 'touc': 'Interactive Segmenter (magic_touch)'}
 OPT = {'CONV_2D': tflite.Conv2DOptions, 'DEPTHWISE_CONV_2D': tflite.DepthwiseConv2DOptions, 'MAX_POOL_2D': tflite.Pool2DOptions, 'ADD': tflite.AddOptions,
        'FULLY_CONNECTED': tflite.FullyConnectedOptions, 'RESIZE_BILINEAR': tflite.ResizeBilinearOptions, 'CONCATENATION': tflite.ConcatenationOptions, 'MEAN': tflite.ReducerOptions, 'DEPTH_TO_SPACE': tflite.DepthToSpaceOptions}
 DT = {tflite.TensorType.FLOAT32: 'f4', tflite.TensorType.FLOAT16: 'f2', tflite.TensorType.INT32: 'i4'}
@@ -41,12 +41,13 @@ def convert(buf, name, low=0):  # low: 入力の明るさの下限（0〜1 か -
             if x in const and x not in used:
                 w = const[x].astype('<f2'); used[x] = [list(w.shape), len(blob) // 2]; blob += w.tobytes()
         ops.append([k, ins, out[0], a])
-    r = dict(low=low, source='MediaPipe ' + NAMES[name[:4]] + ' Landmarker float16/1, Apache-2.0, Google. Converted from TFLite to JSON; weights unchanged.',
+    r = dict(low=low, source='MediaPipe ' + NAMES[name[:4]] + (' float32/1' if name[:4] == 'touc' else ' Landmarker float16/1') + ', Apache-2.0, Google. Converted from TFLite to JSON; weights unchanged.',
              input=[int(g.Inputs(0)), int(g.Tensors(g.Inputs(0)).ShapeAsNumpy()[1])], outputs=[int(x) for x in g.OutputsAsNumpy()], consts=used, ops=ops,
              float16_base64=base64.b64encode(blob).decode())
     p = os.path.join(OUT, name); json.dump(r, open(p, 'w')); print(name, os.path.getsize(p), 'bytes')
 
 os.makedirs(OUT, exist_ok=True)
+TOUCH = 'https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite'
 def task(folder, name):
     return zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(URL % (folder + '/' + name, name)).read()))
 z = task('hand_landmarker', 'hand_landmarker')
@@ -56,3 +57,4 @@ convert(task('pose_landmarker', 'pose_landmarker_full').read('pose_landmarks_det
 z = task('face_landmarker', 'face_landmarker')
 convert(z.read('face_detector.tflite'), 'face-detector.json', -1)
 convert(z.read('face_landmarks_detector.tflite'), 'face-landmark.json')
+convert(urllib.request.urlopen(TOUCH).read(), 'touch-segment.json')

@@ -1,10 +1,10 @@
 // 全身の姿勢33点と人の輪郭、または顔の478点を写真から見つける。
 //   BodyDetect.pose(canvas, onProgress) → { p:[[x,y,見え具合]…33], edge(点, 向き, 上限), score } か null
 //   BodyDetect.face(canvas, onProgress) → [[x,y]…478] か null
-//   BodyDetect.blob(canvas) → 写真の中央にある物（足・ひざなどの大写し）の輪郭 か null
+//   BodyDetect.blob(canvas, onProgress, 部位の種類) → 写真の中央にある物（足・ひざなどの大写し）の輪郭 か null
 {
 const { crop, back, upright } = Engine, sig = x => 1 / (1 + Math.exp(-x));
-let M, FD, FL;
+let M, FD, FL, TS;
 
 async function body(src, roi) {
   const [v, pres, seg] = await M.run(crop(src, roi, M.size)), at = i => [...back(roi, v[i * 5] / 256, v[i * 5 + 1] / 256), sig(v[i * 5 + 3])];
@@ -46,8 +46,25 @@ async function searchFace(src) {
   return top && top.score > .5 ? top.p : null;
 }
 
-// 大写しの部位：中央の色と、写真のふちの色の違いから形を切り出す
-function blob(src) {
+// 大写しの部位：写真の中央あたりにある物を、形で切り出す。服や靴下の上からでもよい
+async function touch(src, side) {
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, N, N);
+  const q = 256, spots = side ? [[[.5, .62]], [[.38, .5]], [[.62, .5]]] : [[[.5, .5]], [[.5, .38], [.5, .62]], [[.4, .5], [.6, .5]]]; let best = null;
+  for (const s of spots) {
+    const [out] = await TS.run(c, s), m = new Uint8Array(q * q); let mid = 0, nm = 0, rim = 0, nr = 0;
+    for (let y = 0; y < q; y++) for (let x = 0; x < q; x++) { const on = m[y * q + x] = out[(y * 2 + 1) * N + x * 2 + 1] > .5, u = (x / q - .5) / .3, v = (y / q - .5) / .36; if (u * u + v * v < 1) { mid += on; nm++; } if (Math.min(x, y, q - 1 - x, q - 1 - y) < 6) { rim += on; nr++; } }
+    const score = mid / nm - 1.3 * rim / nr; if (mid / nm > .12 && (!best || score > best.score)) best = { score, m }; if (score > .45) break;
+  }
+  if (!best || best.score < 0) return null;
+  // いちばん大きい塊を残し、中の穴を埋める
+  const area = (ok, keep) => { const seen = new Uint8Array(q * q); let top = []; for (let st = 0; st < q * q; st++) if (!seen[st] && ok(st)) { const got = [st]; seen[st] = 1; for (let h = 0; h < got.length; h++) { const i = got[h], x = i % q; for (const j of [x ? i - 1 : -1, x < q - 1 ? i + 1 : -1, i - q, i + q]) if (j >= 0 && j < q * q && !seen[j] && ok(j)) { seen[j] = 1; got.push(j); } } if (keep) keep(got); else if (got.length > top.length) top = got; } return top; };
+  const mask = new Uint8Array(q * q); for (const i of area(i => best.m[i])) mask[i] = 1;
+  area(i => !mask[i], got => { if (!got.some(i => i % q === 0 || i % q === q - 1 || i < q || i >= q * (q - 1))) for (const i of got) mask[i] = 1; });
+  const W = src.width, H = src.height, inside = (x, y) => { x = Math.floor(x / W * q); y = Math.floor(y / H * q); return x >= 0 && y >= 0 && x < q && y < q && !!mask[y * q + x]; }, pts = []; for (let i = 0; i < q * q; i++) if (mask[i]) pts.push([(i % q + .5) / q * W, (Math.floor(i / q) + .5) / q * H]);
+  return pts.length < q * q * .04 || pts.length > q * q * .9 ? null : { inside, edge: tracer(inside, Math.max(W, H) / q * .7), pts, W, H };
+}
+// 上のモデルが使えないときの代わり：中央の色と、写真のふちの色の違いで分ける
+function byColour(src) {
   const k = Math.min(1, 220 / Math.max(src.width, src.height)), W = Math.round(src.width * k), H = Math.round(src.height * k), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data, at = i => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
   // 似た色をまとめ、中央寄りに多い色を体、ふちに多い色を背景とみなす。肌らしい色は体に寄せる
@@ -65,10 +82,13 @@ function blob(src) {
   const inside = (x, y) => { x = Math.round(x * k); y = Math.round(y * k); return x >= 0 && y >= 0 && x < W && y < H && !!mask[y * W + x]; }, pts = []; for (let i = 0; i < W * H; i++) if (mask[i]) pts.push([i % W / k, Math.floor(i / W) / k]);
   return { inside, edge: tracer(inside, .7 / k), pts, W: src.width, H: src.height };
 }
-const POSE = ['pose-landmark'], FACE = ['face-detector', 'face-landmark'];
+const POSE = ['pose-landmark'], FACE = ['face-detector', 'face-landmark'], TOUCH = ['touch-segment'];
 window.BodyDetect = {
   async pose(src, progress) { [M] = await Engine.load(POSE, progress); return Engine.safely(POSE, () => searchPose(src)); },
   async face(src, progress) { [FD, FL] = await Engine.load(FACE, progress); return Engine.safely(FACE, () => searchFace(src)); },
-  blob
+  async blob(src, progress, side) {
+    try { [TS] = await Engine.load(TOUCH, progress); const b = await Engine.safely(TOUCH, () => touch(src, side)); if (b) return b; } catch (e) { console.warn(e); }
+    return byColour(src);
+  }
 };
 }

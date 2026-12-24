@@ -67,12 +67,37 @@ function closeLimb(part, b) {
   const f = part.fit, J = f.joints, S = part.sample; let c = [b.W / 2, b.H / 2], mx = 0, my = 0, a = 0, d = 0, e = 0; for (const p of b.pts) { mx += p[0]; my += p[1]; } mx /= b.pts.length; my /= b.pts.length; for (const p of b.pts) { const x = p[0] - mx, y = p[1] - my; a += x * x; d += y * y; e += x * y; }
   const th = .5 * Math.atan2(2 * e, a - d), long = (a + d + Math.hypot(a - d, 2 * e)) / Math.max(1, a + d - Math.hypot(a - d, 2 * e)); let dir = long > 1.6 ? [Math.cos(th), Math.sin(th)] : [0, 1]; if (dir[1] < 0) dir = [-dir[0], -dir[1]];
   const centre = (p, u, w) => { const n = [-u[1], u[0]], i = b.edge(p, n, w), j = b.edge(p, [-n[0], -n[1]], w); return i && j ? [go(p, n, (i - j) / 2), i + j] : null; };
+  if (!endUp(b, c, dir)) dir = [-dir[0], -dir[1]]; // 自分で見下ろした写真では、先の方が上に写る
   const m0 = centre(c, dir, b.W); const mid = f.close ?? (f.levels[0] + f.levels.at(-1)) / 2, k = f.levels.reduce((p, t, i) => Math.abs(t - mid) < Math.abs(f.levels[p] - mid) ? i : p, 0), tw = len(sub(S[k * 2], S[k * 2 + 1]));
   const width = m0 ? m0[1] : b.W * .6, scale = width / tw; if (m0) c = m0[0];
-  const run = sg => { const path = [[0, c]]; let p = c, u = [dir[0] * sg, dir[1] * sg]; for (let s = 1; s < 30; s++) { const q = go(p, u, width * .15), r = centre(q, u, width * 1.1); p = r && r[1] < width * 1.8 ? mix(q, r[0], .7) : q; u = unit(mix(u, unit(sub(p, path[Math.max(0, path.length - 4)][1])), .4)); path.push([s * width * .15, p]); } return path; };
+  const run = sg => { const path = [[0, c]]; let p = c, pw = width, u = [dir[0] * sg, dir[1] * sg]; for (let s = 1; s < 30; s++) { const q = go(p, u, width * .15), r = centre(q, u, width * 1.1); const ok = r && r[1] < pw * 1.15 && r[1] > pw * .8; if (ok) pw = r[1]; p = ok ? mix(q, r[0], .6) : q; /* 急に太さが変わる所（服のすそ、写真のふち）には寄せない */ u = unit(mix(u, unit(sub(p, path[Math.max(0, path.length - 5)][1])), .3)); path.push([s * width * .15, p]); } return path; };
   const dn = run(1), up = run(-1), on = s => { const P = s < 0 ? up : dn, x = Math.min(P.length - 1.001, Math.abs(s) / (width * .15)), i = Math.floor(x); return mix(P[i][1], P[i + 1][1], x - i); };
   const dist = t => { let s = 0; const o = Math.min(t, mid), z = Math.max(t, mid); for (let i = 0; i < J.length - 1; i++) { const lo = i ? Math.max(o, i) : o, hi = i < J.length - 2 ? Math.min(z, i + 1) : z; if (hi > lo) s += (hi - lo) * len(sub(J[i + 1], J[i])); } return (t < mid ? -s : s) * scale; };
   return placeLevels(part, t => { const s = dist(t); return [on(s), unit(sub(on(s + width * .2), on(s - width * .2)))]; }, 1, scale, b.edge);
+}
+// 腕や脚は先ほど細い。dir の向きが先の方を向いているか（はっきりしなければ、下が先とみなす）
+function endUp(b, c, dir) {
+  const n = [-dir[1], dir[0]], loc = b.pts.map(p => { const x = p[0] - c[0], y = p[1] - c[1]; return [x * dir[0] + y * dir[1], x * n[0] + y * n[1]]; }), ts = loc.map(p => p[0]).sort((p, q) => p - q), lo = ts[Math.floor(ts.length * .005)], hi = ts[Math.floor(ts.length * .995)], K = 24, step = (hi - lo) / K || 1, R = Array.from({ length: K }, () => [1e9, -1e9]);
+  for (const [t, w] of loc) { const r = R[Math.floor((t - lo) / step)]; if (r) { r[0] = Math.min(r[0], w); r[1] = Math.max(r[1], w); } }
+  const W = R.map(r => r[1] - r[0]).slice(3, -4), s = []; for (let i = 0; i < W.length; i++) for (let j = i + 4; j < W.length; j++) s.push((W[j] - W[i]) / (j - i)); // 服や写真のふちで切れる両端は使わない
+  return median(s) * K < median(W) * .25;
+}
+// 太もも：付け根から細い方（ひざ）までの全体をたどる。見下ろした写真のように、縦に縮んで写っていてもよい
+function closeLong(part, b) {
+  const q = spine(b.pts), tall = [0, 1], el = Math.abs(q.u[1]) > .5 ? q.u : tall; let d = el[1] < 0 ? [-el[0], -el[1]] : el; if (!endUp(b, q.c, d)) d = [-d[0], -d[1]];
+  const n = [-d[1], d[0]], K = 26, rows = Array.from({ length: K }, () => [1e9, -1e9, 0]), loc = b.pts.map(p => { const x = p[0] - q.c[0], y = p[1] - q.c[1]; return [x * d[0] + y * d[1], x * n[0] + y * n[1]]; }), ts = loc.map(p => p[0]).sort((x, y) => x - y), lo = ts[Math.floor(ts.length * .005)], hi = ts[Math.floor(ts.length * .995)], step = (hi - lo) / K;
+  for (const [t, w] of loc) { const r = rows[Math.floor((t - lo) / step)]; if (r) { r[0] = Math.min(r[0], w); r[1] = Math.max(r[1], w); r[2]++; } }
+  // 両ふちにまっすぐな線を当て、反対の脚や服のはみ出しを除く
+  const line = k => { const P = rows.map((r, i) => [i + .5, r[k]]).filter((_, i) => rows[i][2] > 3), s = []; for (let i = 0; i < P.length; i++) for (let j = i + 4; j < P.length; j++) s.push((P[j][1] - P[i][1]) / (P[j][0] - P[i][0])); const m = median(s), c = median(P.map(p => p[1] - m * p[0])); return i => m * i + c; };
+  const L0 = line(0), L1 = line(1), wide = i => Math.max(step, L1(i) - L0(i)), rim = (i, k) => { const r = rows[Math.max(0, Math.min(K - 1, Math.floor(i)))], l = k ? L1(i) : L0(i), m = wide(i) * .13; return r[2] > 3 ? Math.max(l - m, Math.min(l + m, r[k])) : l; };
+  let over = [0, 0]; for (let i = 0; i < K * .45; i++) if (rows[i][2] > 3) { over[0] += Math.max(0, L0(i + .5) - rows[i][0] - wide(i) * .05); over[1] += Math.max(0, rows[i][1] - L1(i + .5) - wide(i) * .05); }
+  // 図の外側がどちらに来るか。付け根で大きくはみ出している側（反対の脚）を内側とみなす
+  const S = part.sample, outer = Math.sign(500 - S[4][0]), clear = Math.abs(over[0] - over[1]) > wide(K / 2) * .6; // 右脚なら、外側は n の向き×outer
+  const leftLeg = (clear ? (over[outer > 0 ? 1 : 0] > over[outer > 0 ? 0 : 1]) : false) !== !!part.invert, sideOf = (outer > 0) !== leftLeg ? 1 : 0; part.which = leftLeg ? '左' : '右';
+  const out = S.map(() => null); for (let i = 4; i < 12; i++) { const f = (S[i][1] - 330) / 895 * K, k = i % 2 ? 1 - sideOf : sideOf; const v = [rim(f - 1, k), rim(f, k), rim(f + 1, k)].sort((x, y) => x - y)[1] * .5 + (k ? L1(f) : L0(f)) * .5; out[i] = go(go(q.c, d, lo + f * step), n, v); }
+  // 骨盤のまわりは、ももに合わせた大きさと向きのまま延ばす
+  const A = S.slice(4, 12), B2 = out.slice(4, 12), mean = p => [0, 1].map(k => p.reduce((s, z) => s + z[k], 0) / p.length), a = mean(A), o = mean(B2), mir = leftLeg ? -1 : 1; let c = 0, s = 0, z = 0; A.forEach((p, i) => { const x = (p[0] - a[0]) * mir, y = p[1] - a[1], X = B2[i][0] - o[0], Y = B2[i][1] - o[1]; c += x * X + y * Y; s += x * Y - y * X; z += x * x + y * y; }); c /= z; s /= z;
+  return out.map((p, i) => p ?? (() => { const x = (S[i][0] - a[0]) * mir, y = S[i][1] - a[1]; return [o[0] + c * x - s * y, o[1] + s * x + c * y]; })());
 }
 // 足：写真の形と標準の足形の、中心・向き・長さをそろえる。すね側（写真のふちに続く側か細い側）と反対をつま先とみなす
 const spine = pts => { // 点の集まりの中心と長い向き
@@ -105,7 +130,7 @@ function rough(part, b, cv) {
   return S.map(p => [x + (p[0] - cx) * k, y + (p[1] - cy) * k]);
 }
 async function locate(part, cv, progress) {
-  part.invert = false;
+  part.invert = false; part.last = null;
   if (part.fit.face) { const p = await BodyDetect.face(cv, progress); if (p) return { points: part.fit.face.map(i => p[i]) }; return { points: rough(part, null, cv), lost: true }; }
   const how = part.fit.type; let b;
   let hand = null; if (part.fit.thumb) hand = await HandDetect.find(cv, progress).catch(e => (console.warn(e), null)); // 前腕は、写っている手も手がかりにする
@@ -117,7 +142,7 @@ async function locate(part, cv, progress) {
       if (near) return r;
     }
   }
-  b = BodyDetect.blob(cv);
+  b = part.last = await BodyDetect.blob(cv, progress, how === 'side');
   if (hand) { // 手首の位置・向き・太さから前腕を合わせる
     const [w, f, a, c] = [0, 21, 22, 23].map(i => hand.points[i]), d = unit(sub(w, f)), k = len(sub(a, c)) / 210, x = mix(a, c, .5), t = sub(a, c), sign = Math.sign(-d[1] * t[0] + d[0] * t[1]) * part.fit.thumb;
     const out = go(x, d, -700 * k), cut = out[0] < 0 || out[1] < 0 || out[0] > cv.width || out[1] > cv.height;
@@ -126,6 +151,7 @@ async function locate(part, cv, progress) {
   if (b && how === 'limb') return { points: closeLimb(part, b), side: true };
   if (b && how === 'foot') return { points: closeFoot(part, b), side: true };
   if (b && how === 'side') { const points = closeSide(part, b); if (points) return { points, side: true }; }
+  if (b && part.fit.long) return { points: closeLong(part, b), side: true };
   return { points: rough(part, b, cv), lost: true };
 }
 // 胴体・肩・ももの付け根：いくつかの骨組み（枠）に分けて合わせる
@@ -162,7 +188,7 @@ function part(d) {
   };
   p.locate = (cv, progress) => locate(p, cv, progress);
   // 左右を逆にして、輪郭に合わせ直す
-  p.turn = cv => { p.invert = !p.invert; const b = BodyDetect.blob(cv); return b && (d.fit.type === 'foot' ? closeFoot(p, b) : d.fit.type === 'side' ? closeSide(p, b) : null); };
+  p.turn = () => { p.invert = !p.invert; const b = p.last; return b && (d.fit.long ? closeLong(p, b) : d.fit.type === 'foot' ? closeFoot(p, b) : d.fit.type === 'side' ? closeSide(p, b) : null); };
   PARTS.push(p); return p;
 }
 window.INFO = {};

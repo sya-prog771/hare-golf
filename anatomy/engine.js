@@ -29,14 +29,17 @@ class Model {
     // 深さ方向の畳み込みは重みの並びが違う
     for (const [k, i] of this.m.ops) if (k === 'DEPTHWISE_CONV_2D') { const t = this.c[i[1]]; if (t.shape[0] === 1) { this.c[i[1]] = tf.transpose(t, [1, 2, 3, 0]); t.dispose(); } }
   }
-  async run(canvas) {
+  async run(canvas, spot) { // spot: 切り出したい物の位置（0〜1）。4枚目の入力として渡す
     const outs = tf.tidy(() => {
       const v = { ...this.c, [this.m.input[0]]: tf.expandDims(this.m.low < 0 ? tf.sub(tf.div(tf.cast(tf.browser.fromPixels(canvas), 'float32'), 127.5), 1) : tf.div(tf.cast(tf.browser.fromPixels(canvas), 'float32'), 255)) };
-      for (const [k, i, o, a] of this.m.ops) {
+      if (spot) { const n = canvas.width, h = new Float32Array(n * n); for (const [x, y] of spot) for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) if (i * i + j * j < 64) h[(Math.round(y * n) + j) * n + Math.round(x * n) + i] = 1; const q = this.m.input[0]; v[q] = tf.concat([v[q], tf.tensor(h, [1, n, n, 1])], 3); }
+      const last = this.last ??= (() => { const l = {}; this.m.ops.forEach(([, i], n) => i.forEach(q => { l[q] = n; })); return l; })(); // もう使わない途中の結果はすぐ捨てる
+      this.m.ops.forEach(([k, i, o, a], n) => { v[o] = tf.tidy(() => {
         const x = v[i[0]], y = v[i[1]]; let r;
         if (k === 'CONV_2D') r = tf.conv2d(x, tf.transpose(y, [1, 2, 3, 0]), a.stride, a.pad);
         else if (k === 'DEPTHWISE_CONV_2D') r = tf.depthwiseConv2d(x, y, a.stride, a.pad);
         else if (k === 'ADD') r = tf.add(x, y);
+        else if (k === 'MUL') r = tf.mul(x, y);
         else if (k === 'PRELU') r = tf.prelu(x, y);
         else if (k === 'MAX_POOL_2D') r = tf.maxPool(x, a.size, a.stride, a.pad);
         else if (k === 'PAD') r = tf.pad(x, a.arg);
@@ -51,8 +54,9 @@ class Model {
         else throw Error('op ' + k);
         if (i[2] >= 0 && /CONV|FULLY/.test(k)) r = tf.add(r, v[i[2]]);
         if (a.act) r = tf[a.act](r);
-        v[o] = r;
-      }
+        return r; });
+        for (const q of new Set(i)) if (q >= 0 && last[q] === n && !this.c[q] && !this.m.outputs.includes(q)) { v[q]?.dispose(); delete v[q]; }
+      });
       return this.m.outputs.map(o => v[o]);
     });
     const d = await Promise.all(outs.map(t => t.data())); outs.forEach(t => t.dispose());

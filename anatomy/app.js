@@ -217,7 +217,7 @@ async function load(file) {
     if (my !== job) return;
     if (r) { lm = r.points; girth = r.girth; focusOn(); draw();
       if (r.lost) message('自動で見つけられなかったので、写真の中央に置きました。ずれていれば「位置を直す」で合わせてください。', ['左右を反転', flip]);
-      else if (r.side) message('大写しの写真として合わせました。左右が逆なら反転してください。', ['左右を反転', flip]);
+      else if (r.side) message(`大写しの写真として${part.which ? `、${part.which}脚に` : ''}合わせました。左右が逆なら反転してください。`, ['左右を反転', flip]);
       else message(r.note || part.check?.(lm, r.hand)); return; }
   } catch (e) { console.error(e); why = '自動で合わせられませんでした。通信状態を確かめて、もう一度写真を選んでください。'; }
   if (my === job) message(why, ['自分で合わせる', () => setEdit(true)]);
