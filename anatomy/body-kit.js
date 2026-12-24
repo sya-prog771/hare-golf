@@ -53,8 +53,10 @@ function limb(part, pose) {
   const { q, s } = best, scale = best.l / len(sub(J[f.main], J[f.main + 1]));
   let sign = s ? -1 : 1;
   if (f.thumb) { const w = pose.p[16 - s], d = sub(w, pose.p[14 - s]), h = sub(pose.p[22 - s], pose.p[18 - s]), c = d[0] * h[1] - d[1] * h[0]; if (Math.abs(c) > len(d) * len(h) * .25 && len(h) > len(d) * .08) sign = Math.sign(c) * f.thumb; }
-  return { points: placeLevels(part, poseLine(q), sign, scale, pose.edge), note: facing(part, pose) };
+  return { points: placeLevels(part, poseLine(q), sign, scale, pose.edge), note: facing(part, pose) || bent(part, pose, s) };
 }
+// 図と大きく違う姿勢なら知らせる
+function bent(part, pose, s) { const l = part.fit.line; if (!l) return ''; const [a, b, c, d] = l.slice(0, 4).map(i => pose.p[i - s]), u = unit(sub(b, a)), v = unit(sub(d, c)); return u[0] * v[0] + u[1] * v[1] < .77 ? l[4] : ''; }
 function facing(part, pose) { // 前から撮るべき部位を後ろから撮っていないか
   const [r, l] = [pose.p[12], pose.p[11]], w = (l[0] - r[0]) / (len(sub(pose.p[12], pose.p[24])) || 1);
   if (Math.min(r[2], l[2]) < .6 || Math.abs(w) < .3 || !/front|back/.test(part.view)) return '';
@@ -72,22 +74,27 @@ function closeLimb(part, b) {
   const dist = t => { let s = 0; const o = Math.min(t, mid), z = Math.max(t, mid); for (let i = 0; i < J.length - 1; i++) { const lo = i ? Math.max(o, i) : o, hi = i < J.length - 2 ? Math.min(z, i + 1) : z; if (hi > lo) s += (hi - lo) * len(sub(J[i + 1], J[i])); } return (t < mid ? -s : s) * scale; };
   return placeLevels(part, t => { const s = dist(t); return [on(s), unit(sub(on(s + width * .2), on(s - width * .2)))]; }, 1, scale, b.edge);
 }
-// 足：形の長い向きを調べ、すね側（写真のふちに続く側か細い側）と反対をつま先とみなす
+// 足：写真の形と標準の足形の、中心・向き・長さをそろえる。すね側（写真のふちに続く側か細い側）と反対をつま先とみなす
+const spine = pts => { // 点の集まりの中心と長い向き
+  let mx = 0, my = 0, a = 0, d = 0, e = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= pts.length; my /= pts.length; for (const p of pts) { const x = p[0] - mx, y = p[1] - my; a += x * x; d += y * y; e += x * y; }
+  const th = .5 * Math.atan2(2 * e, a - d), u = [Math.cos(th), Math.sin(th)], along = p => (p[0] - mx) * u[0] + (p[1] - my) * u[1]; return { c: [mx, my], u, along, ends() { let lo = 1e9, hi = -1e9; for (const p of pts) { const t = along(p); lo = Math.min(lo, t); hi = Math.max(hi, t); } return [lo, hi]; } };
+};
+const within = (g, x, y) => { let r = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if (g[i][1] > y !== g[j][1] > y && x < (g[j][0] - g[i][0]) * (y - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) r = !r; return r; };
 function closeFoot(part, b) {
-  let mx = 0, my = 0, a = 0, d = 0, e = 0; for (const p of b.pts) { mx += p[0]; my += p[1]; } mx /= b.pts.length; my /= b.pts.length; for (const p of b.pts) { const x = p[0] - mx, y = p[1] - my; a += x * x; d += y * y; e += x * y; }
-  const th = .5 * Math.atan2(2 * e, a - d); let u = [Math.cos(th), Math.sin(th)]; const along = p => (p[0] - mx) * u[0] + (p[1] - my) * u[1], rim = p => Math.min(p[0], p[1], b.W - p[0], b.H - p[1]) < b.W * .02;
-  let v = b.pts.map(along), lo = Math.min(...v), hi = Math.max(...v), A = 0, Z = 0, wa = 0, wz = 0; b.pts.forEach((p, i) => { const t = (v[i] - lo) / (hi - lo); if (rim(p)) t < .5 ? A++ : Z++; if (t < .3) wa++; if (t > .7) wz++; });
+  const q = spine(b.pts), rim = p => Math.min(p[0], p[1], b.W - p[0], b.H - p[1]) < b.W * .02; let [lo, hi] = q.ends(), A = 0, Z = 0, wa = 0, wz = 0, u = q.u;
+  for (const p of b.pts) { const t = (q.along(p) - lo) / (hi - lo); if (rim(p)) t < .5 ? A++ : Z++; if (t < .3) wa++; if (t > .7) wz++; }
   if (part.fit.leg && Math.abs(A - Z) > 4 ? Z > A : wa > wz) { u = [-u[0], -u[1]]; [lo, hi] = [-hi, -lo]; }
-  const n = [-u[1], u[0]], S = part.sample, y0 = part.fit.heel, L = hi - lo, k = L / (y0 - Math.min(...S.map(p => p[1])));
-  const tip = b.pts.filter(p => along(p) > hi - L * .06), side = tip.reduce((s, p) => s + (p[0] - mx) * n[0] + (p[1] - my) * n[1], 0) / tip.length;
-  const flip = side * (part.fit.big - 500) < 0 ? -1 : 1; // 最も前に出たつま先の側を親指とみなす
-  return S.map(([x, y]) => { const c = go([mx, my], u, lo + (y0 - y) * k), w = (x - 500) * flip * k, m = [n[0] * Math.sign(w), n[1] * Math.sign(w)], t = Math.abs(w), e = t > 60 * k && y > part.fit.toes ? b.edge(c, m, t * 1.8) : null; return go(c, m, e && e > t * .6 && e < t * 1.5 ? e : t); });
+  const poly = nums(part.skin[0]), T = []; for (let y = 140; y < 1210; y += 12) for (let x = 300; x < 730; x += 12) if (within(poly, x, y)) T.push([x, y]);
+  const t = spine(T); let [tl, th] = t.ends(), v = t.u; if (v[1] > 0) { v = [-v[0], -v[1]]; [tl, th] = [-th, -tl]; } // v はかかと→つま先
+  const k = (hi - lo) / (th - tl), n = [-u[1], u[0]], m = [-v[1], v[0]], tip = b.pts.filter(p => (p[0] - q.c[0]) * u[0] + (p[1] - q.c[1]) * u[1] > hi - (hi - lo) * .06), side = tip.reduce((s, p) => s + (p[0] - q.c[0]) * n[0] + (p[1] - q.c[1]) * n[1], 0), big = (part.fit.big - t.c[0]) * m[0] + (part.sample[7][1] - t.c[1]) * m[1];
+  const flip = (side * big < 0 ? -1 : 1) * (part.invert ? -1 : 1), put = (x, y) => { const X = x - t.c[0], Y = y - t.c[1], s = X * v[0] + Y * v[1] - tl, w = (X * m[0] + Y * m[1]) * flip; return go(go(q.c, u, lo + s * k), n, w * k); }; // 最も前に出たつま先の側を親指とみなす
+  return part.sample.map(([x, y]) => { const e0 = put(x, y); if (y < part.fit.toes || Math.abs(x - 500) < 60) return e0; const c = put(500, y), d = len(sub(e0, c)), w = unit(sub(e0, c)), e = b.edge(c, w, d * 1.8); return go(c, w, e && e > d * .6 && e < d * 1.5 ? e : d); });
 }
 // 足首の横顔：足の裏は写真の下、すねは上にあるとみなす。足のつま先側は、すねから遠くへ伸びている方
 function closeSide(part, b) {
   const ys = b.pts.map(p => p[1]).sort((p, q) => p - q), bot = ys.at(Math.floor(ys.length * .995)), top = ys[0], h = bot - top; if (h < b.H * .25) return null;
   const xs = f => b.pts.filter(f).map(p => p[0]).sort((p, q) => p - q), low = xs(p => p[1] > bot - h * .22), up = xs(p => p[1] < top + h * .2), a = low[Math.floor(low.length * .005)], z = low.at(Math.floor(low.length * .995)), leg = up[up.length >> 1], right = z - leg > leg - a;
-  const f = part.fit, k = (z - a) / Math.abs(f.toe - f.heel), dir = (right ? 1 : -1), heel = right ? a : z;
+  const f = part.fit, k = (z - a) / Math.abs(f.toe - f.heel), ahead = right !== !!part.invert, dir = ahead ? 1 : -1, heel = ahead ? a : z;
   return part.pts.map(([, x, y, ox]) => { const at = v => heel + Math.abs(v - f.heel) * k * dir * Math.sign((v - f.heel) * (f.toe - f.heel) || 1), Y = bot - (f.sole - y) * k; if (ox === undefined) return [at(x), Y]; const c = [at(ox), Y], n = [Math.sign(at(x) - c[0]), 0], t = Math.abs(at(x) - c[0]), e = b.edge(c, n, t * 1.8); return go(c, n, e && e > t * .6 && e < t * 1.5 ? e : t); });
 }
 // 見つからないとき：形の大きさだけ合わせて中央に置く
@@ -98,10 +105,24 @@ function rough(part, b, cv) {
   return S.map(p => [x + (p[0] - cx) * k, y + (p[1] - cy) * k]);
 }
 async function locate(part, cv, progress) {
+  part.invert = false;
   if (part.fit.face) { const p = await BodyDetect.face(cv, progress); if (p) return { points: part.fit.face.map(i => p[i]) }; return { points: rough(part, null, cv), lost: true }; }
-  let r = null;
-  if (part.fit.type !== 'foot' && part.fit.type !== 'side') { const pose = await BodyDetect.pose(cv, progress); if (pose) r = part.fit.type === 'limb' ? limb(part, pose) : framed(part, pose); if (r) return r; }
-  const b = BodyDetect.blob(cv), how = part.fit.type;
+  const how = part.fit.type; let b;
+  let hand = null; if (part.fit.thumb) hand = await HandDetect.find(cv, progress).catch(e => (console.warn(e), null)); // 前腕は、写っている手も手がかりにする
+  if (how !== 'foot' && how !== 'side') {
+    const pose = await BodyDetect.pose(cv, progress), r = pose && (how === 'limb' ? limb(part, pose) : framed(part, pose));
+    if (r && !hand) return r;
+    if (r) { // 体の検出と手の検出が食い違うときは、手の方を信じる
+      const w = hand.points[0], l = len(sub(hand.points[9], w)), near = [15, 16].some(i => { const f = len(sub(pose.p[i], pose.p[i - 2])); return len(sub(pose.p[i], w)) < l * .8 && f > l * 1.1 && f < l * 4.5; });
+      if (near) return r;
+    }
+  }
+  b = BodyDetect.blob(cv);
+  if (hand) { // 手首の位置・向き・太さから前腕を合わせる
+    const [w, f, a, c] = [0, 21, 22, 23].map(i => hand.points[i]), d = unit(sub(w, f)), k = len(sub(a, c)) / 210, x = mix(a, c, .5), t = sub(a, c), sign = Math.sign(-d[1] * t[0] + d[0] * t[1]) * part.fit.thumb;
+    const out = go(x, d, -700 * k), cut = out[0] < 0 || out[1] < 0 || out[0] > cv.width || out[1] > cv.height;
+    return { points: placeLevels(part, s => [go(x, d, (s - 2) * 900 * k), d], sign, k, b?.edge), note: cut ? '前腕が途中で切れています。ひじまで入れて撮ると、全体が合います。' : '' };
+  }
   if (b && how === 'limb') return { points: closeLimb(part, b), side: true };
   if (b && how === 'foot') return { points: closeFoot(part, b), side: true };
   if (b && how === 'side') { const points = closeSide(part, b); if (points) return { points, side: true }; }
@@ -121,7 +142,7 @@ function framed(part, pose) {
     if (a.length === 3) { const u = sub(a[1], a[0]), v = sub(a[2], a[0]), U = sub(b[1], b[0]), V = sub(b[2], b[0]), D = u[0] * v[1] - u[1] * v[0]; return [k, p => { const x = p[0] - a[0][0], y = p[1] - a[0][1], m = (x * v[1] - y * v[0]) / D, n = (u[0] * y - u[1] * x) / D; return [b[0][0] + m * U[0] + n * V[0], b[0][1] + m * U[1] + n * V[1]]; }]; }
     const u = sub(a[1], a[0]), U = sub(b[1], b[0]), q = u[0] ** 2 + u[1] ** 2, r = s ? -1 : 1; return [k, p => { const x = p[0] - a[0][0], y = p[1] - a[0][1], m = (x * u[0] + y * u[1]) / q, n = (u[0] * y - u[1] * x) / q * r; return [b[0][0] + m * U[0] - n * U[1], b[0][1] + m * U[1] + n * U[0]]; }];
   }));
-  return { note: facing(part, pose), points: part.pts.map(([, x, y, k, ox, oy]) => { const q = maps[k]([x, y]); if (ox === undefined) return q; const o = maps[k]([ox, oy]), d = len(sub(q, o)), e = pose.edge(o, unit(sub(q, o)), d * 1.7); return go(o, unit(sub(q, o)), e && e > d * .65 && e < d * 1.55 ? e : d); }) };
+  return { note: facing(part, pose) || bent(part, pose, s), points: part.pts.map(([, x, y, k, ox, oy]) => { const q = maps[k]([x, y]); if (ox === undefined) return q; const o = maps[k]([ox, oy]), d = len(sub(q, o)), e = pose.edge(o, unit(sub(q, o)), d * 1.7); return go(o, unit(sub(q, o)), e && e > d * .65 && e < d * 1.55 ? e : d); }) };
 }
 const LAYERS = [['bone', '骨'], ['muscle', '筋肉'], ['tendon', '腱'], ['ligament', '靱帯'], ['organ', '内臓'], ['vessel', '血管'], ['nerve', '神経']];
 const UNIT = 5.4; // 図の1mm相当
@@ -139,7 +160,10 @@ function part(d) {
     outline(lm) { const f = warp(sample, lm); return { paths: skin.map(s => curve(s.map(f), true)), fades: d.fade.map(([a, b, c, e]) => [f([a, b]), f([c, e])]), mm: UNIT * spread(lm) / base }; },
     drawSample() { return `<g fill="#e3a987">${skin.map(s => `<path d="${curve(s, true)}"/>`).join('')}</g>${d.extra ?? ''}`; }
   };
-  p.locate = (cv, progress) => locate(p, cv, progress); PARTS.push(p); return p;
+  p.locate = (cv, progress) => locate(p, cv, progress);
+  // 左右を逆にして、輪郭に合わせ直す
+  p.turn = cv => { p.invert = !p.invert; const b = BodyDetect.blob(cv); return b && (d.fit.type === 'foot' ? closeFoot(p, b) : d.fit.type === 'side' ? closeSide(p, b) : null); };
+  PARTS.push(p); return p;
 }
 window.INFO = {};
 window.Kit = { L, F, M, B, X, mirror, part, info(o) { for (const [id, s] of Object.entries(o)) { const [name, kana, en, place, role, ...inj] = s.split('|'); INFO[id] = { name, kana, en, place, role, inj: inj.map(i => { const k = i.indexOf('：'); return [i.slice(0, k), i.slice(k + 1)]; }) }; } } };

@@ -19,6 +19,8 @@ async function searchPose(src) {
     if (!top || h.score > top.score) top = h; if (top.score > .95) break;
   }
   if (!top || top.score < .6) return null;
+  // 少しずらして見直し、位置が定まらない関節は見えていないものとして扱う（体でない物への誤認を防ぐ）
+  const r0 = top.roi, again = await body(src, { ...r0, x: r0.x + r0.size * .05, y: r0.y - r0.size * .04, size: r0.size * 1.12 }); top.p.forEach((q, i) => { if (Math.hypot(q[0] - again.p[i][0], q[1] - again.p[i][1]) > r0.size * .045 || again.score < .5) q[2] *= .3; });
   const { roi, seg } = top, c = Math.cos(-roi.rot), s = Math.sin(-roi.rot);
   const inside = (x, y) => { const a = x - roi.x, b = y - roi.y, u = Math.round(((a * c - b * s) / roi.size + .5) * 256), v = Math.round(((a * s + b * c) / roi.size + .5) * 256); return u >= 0 && v >= 0 && u < 256 && v < 256 && x >= 0 && y >= 0 && x < W && y < H && seg[v * 256 + u] > 0; };
   return { p: top.p, score: top.score, inside, edge: tracer(inside, roi.size / 256) };
@@ -48,12 +50,17 @@ async function searchFace(src) {
 function blob(src) {
   const k = Math.min(1, 220 / Math.max(src.width, src.height)), W = Math.round(src.width * k), H = Math.round(src.height * k), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data, at = i => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
-  const fg = [], rim = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = (x / W - .5) / .13, v = (y / H - .5) / .22, i = y * W + x; if (u * u + v * v < 1) fg.push(at(i)); else if (Math.min(x, y, W - 1 - x, H - 1 - y) < 7) rim.push(at(i)); }
-  const F = Colors.clusters(fg, 4), bg = rim.filter(c => Colors.fits(F, c) < -15); if (bg.length < rim.length * .12) return null;
-  const B = Colors.clusters(bg, 8), raw = new Float32Array(W * H), mask = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const c = at(i); raw[i] = Math.max(-6, Math.min(6, Colors.fits(F, c) - Colors.fits(B, c) + 1)); }
+  // 似た色をまとめ、中央寄りに多い色を体、ふちに多い色を背景とみなす。肌らしい色は体に寄せる
+  const N = W * H, lab = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const [r, q, b] = at(i), y = .3 * r + .59 * q + .11 * b; lab[i * 3] = y * .55; lab[i * 3 + 1] = (r - y) * 1.6; lab[i * 3 + 2] = (b - y) * 1.3; }
+  const K = 14, near = i => { let m = 0, bd = 1e9; for (let c = 0; c < K; c++) { const e = (lab[i * 3] - cen[c][0]) ** 2 + (lab[i * 3 + 1] - cen[c][1]) ** 2 + (lab[i * 3 + 2] - cen[c][2]) ** 2; if (e < bd) { bd = e; m = c; } } return m; };
+  const cen = Array.from({ length: K }, (_, c) => { const i = Math.floor((c + .5) / K * H) * W + Math.floor((c * .618 % 1) * W); return [lab[i * 3], lab[i * 3 + 1], lab[i * 3 + 2]]; });
+  for (let t = 0; t < 8; t++) { const s = cen.map(() => [0, 0, 0, 0]); for (let i = 0; i < N; i += 5) { const q = s[near(i)]; q[0] += lab[i * 3]; q[1] += lab[i * 3 + 1]; q[2] += lab[i * 3 + 2]; q[3]++; } s.forEach((q, c) => { if (q[3]) cen[c] = [q[0] / q[3], q[1] / q[3], q[2] / q[3]]; }); }
+  const mid = new Float32Array(K), rim = new Float32Array(K), who = new Uint8Array(N); let nm = 0, nr = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, c = who[i] = near(i), u = (x / W - .5) / .3, v = (y / H - .5) / .36, r = u * u + v * v; if (r < 1) { mid[c] += 1.2 - r; nm += 1.2 - r; } if (Math.min(x, y, W - 1 - x, H - 1 - y) < 7) { rim[c]++; nr++; } }
+  const w = cen.map((c, k) => { const skin = c[1] > 12 && c[2] < -8 && c[1] < 110 ? 1.1 : 0; return Math.max(-3, Math.min(3, Math.log((mid[k] / nm + .004) / (rim[k] / nr + .004)))) + skin - .35; });
+  const raw = Float32Array.from(who, c => w[c]), mask = new Uint8Array(N), seen = new Uint8Array(N);
   const ok = i => { const x = i % W, y = (i - x) / W; let s = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) s += raw[Math.max(0, Math.min(H - 1, y + b)) * W + Math.max(0, Math.min(W - 1, x + a))]; return s > 0; };
-  const start = Math.round(H / 2) * W + Math.round(W / 2), todo = [start]; mask[start] = 1; let n = 0;
-  while (todo.length) { const i = todo.pop(), x = i % W; n++; for (const j of [x && i - 1, x < W - 1 && i + 1, i - W, i + W]) if (j > 0 && j < W * H && !mask[j] && ok(j)) { mask[j] = 1; todo.push(j); } }
+  let n = 0; for (let st = 0; st < N; st += 3) if (!seen[st] && ok(st)) { const got = [st]; seen[st] = 1; for (let h = 0; h < got.length; h++) { const i = got[h], x = i % W; for (const j of [x && i - 1, x < W - 1 && i + 1, i - W, i + W]) if (j > 0 && j < N && !seen[j] && ok(j)) { seen[j] = 1; got.push(j); } } if (got.length > n) { n = got.length; mask.fill(0); for (const i of got) mask[i] = 1; } }
   if (n < W * H * .05 || n > W * H * .85) return null;
   const inside = (x, y) => { x = Math.round(x * k); y = Math.round(y * k); return x >= 0 && y >= 0 && x < W && y < H && !!mask[y * W + x]; }, pts = []; for (let i = 0; i < W * H; i++) if (mask[i]) pts.push([i % W / k, Math.floor(i / W) / k]);
   return { inside, edge: tracer(inside, .7 / k), pts, W: src.width, H: src.height };

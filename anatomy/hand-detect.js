@@ -144,6 +144,4 @@ function refine(src, p) {
 window.HandDetect = {
   async find(src, progress) { [P, L] = await Engine.load(NEED, progress); return Engine.safely(NEED, () => search(src)); }
 };
-// 輪郭の色分けは、ほかの部位でも使う
-window.Colors = { clusters, fits };
 }

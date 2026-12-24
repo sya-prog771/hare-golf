@@ -1,15 +1,17 @@
 # からだ透視図鑑
 
-体の部位の写真に、骨・筋肉・腱・靱帯・血管・神経の標準的な解剖図を重ねて学ぶWebアプリ。組織をタップすると名前・役割・よくあるけがが出ます。ビルド不要です。
+体の部位の写真に、骨・筋肉・腱・靱帯・内臓・血管・神経の標準的な解剖図を重ねて学ぶWebアプリ。組織をタップすると名前・役割・よくあるけがが出ます。ビルド不要です。
 
 - `index.html` / `app.js` … 共通の本体（写真、検出、重ね描き、タップ、位置の手直し）
 - `real.js` … リアル表示（図形に厚み・光・影・質感を付けて描く）
-- `parts/hand-dorsum.js` … 手の甲のデータ
-- `hand-detect.js` … 写真から手の21関節を見つけ、輪郭から指の太さ・手首の幅・前腕の向きを合わせる（計算は端末の中だけ）
+- `parts/` … 部位のデータ（全20部位）。`hand-dorsum.js` `palm.js` 手、`arm.js` 前腕・肩、`leg.js` 脚・足、`trunk.js` 胸・お腹・内臓・背中・首・顔。`info-*.js` は解説文
+- `body-kit.js` … 手以外の部位の道具。1000×1300の標準図を、写真の目印に合わせてなめらかに変形する
+- `engine.js` … 検出モデルを動かす土台（TensorFlow.js、計算は端末の中だけ）
+- `hand-detect.js` … 手の21関節と輪郭、`body-detect.js` … 全身の姿勢・人の輪郭・顔、大写しの部位の切り出し
 - `lib/` … TensorFlow.js 4.22.0（Apache-2.0）
-- `model/` … MediaPipe Hand Landmarker（Apache-2.0）をJSONに変換したもの。約10MBあるため git には入れず、`tools/build-model.py` で作る
+- `model/` … MediaPipe の手・全身・顔の検出モデル（Apache-2.0）をJSONに変換したもの。約22MBあるため git には入れず、`tools/build-model.py` で作る。使う部位の分だけ読み込む
 
-部位の追加：`parts/` に同じ形のファイルを作り `PARTS` に push し、`index.html` で読み込むと、上部に部位の選択欄が出ます。手以外の部位では `app.js` の `detectors` に検出器を足します。
+部位の追加：`Kit.part({...})` で標準図と目印を書き、`Kit.info({...})` に解説を足して `index.html` で読み込む。書き方は `body-kit.js` の先頭を参照。
 
 準備：`pip install tflite numpy && python3 tools/build-model.py`
 

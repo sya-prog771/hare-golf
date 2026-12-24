@@ -5,7 +5,7 @@ const COLOR = { bone: '--bone', muscle: '--muscle', tendon: '--tendon', ligament
 const TINT = { lung: '#f2a9a4', heart: '#cf4a3d', liver: '#8f3d30', stomach: '#eba28c', gut: '#f0b29c', colon: '#d99b72', kidney: '#a5443b', gall: '#7f9a4a', pancreas: '#ecc98c', bladder: '#f0c8a8', gland: '#c97764', airway: '#e8dccb', eye: '#fbfaf5', iris: '#4d3322' };
 const paint = t => TINT[t] ?? `var(${COLOR[t]})`;
 const EDGE = { bone: '#8b7446', muscle: '#6d1410', tendon: '#14506b', ligament: '#4a2486', nerve: '#6b4e00', organ: '#6b2a22', vein: '#16265c', artery: '#5e0a0a' };
-let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0, girth = null, real = true, scene, made, art;
+let photoCv = null, part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0, girth = null, real = true, scene, made, art;
 const on = new Set(['bone', 'muscle', 'tendon', 'vessel', 'organ']);
 const layerOf = id => shapes.find(s => s.id === id)?.layer;
 const toneOf = id => { const s = shapes.find(s => s.id === id); return s?.tone ?? s?.layer; };
@@ -63,8 +63,10 @@ function setView(v) { view = v; for (const s of [svg, $('back')]) s.setAttribute
 const fit = () => setView({ x: 0, y: 0, w: size[0], h: size[1] });
 function focusOn() { // 写った手が小さいときは寄って表示する
   const xs = lm.map(p => p[0]), ys = lm.map(p => p[1]);
-  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, m = Math.max(w, h) * .14;
-  setView({ x: x0 - m, y: y0 - m, w: w + 2 * m, h: h + 2 * m });
+  // 写真の外にはみ出した分は数えない
+  const cut = (v, max) => Math.max(0, Math.min(max, v)), x0 = cut(Math.min(...xs), size[0]), y0 = cut(Math.min(...ys), size[1]), w = cut(Math.max(...xs), size[0]) - x0, h = cut(Math.max(...ys), size[1]) - y0;
+  if (w < size[0] * .04 || h < size[1] * .04) return fit();
+  const m = Math.max(w, h) * .14; setView({ x: x0 - m, y: y0 - m, w: w + 2 * m, h: h + 2 * m });
 }
 function zoom(f, c = [view.x + view.w / 2, view.y + view.h / 2]) {
   const w = Math.max(size[0] / 10, Math.min(size[0] * 1.5, view.w / f)), r = w / view.w;
@@ -160,9 +162,19 @@ function movePoint(i, to) {
   const c = (a[0] * b[0] + a[1] * b[1]) / q, s = (a[0] * b[1] - a[1] * b[0]) / q;
   lm = lm.map(([x, y]) => [o[0] + c * (x - o[0]) - s * (y - o[1]), o[1] + s * (x - o[0]) + c * (y - o[1])]);
 }
-function flip() { // 手首と中指の線を軸に左右を入れ替える
-  const [a, b] = part.anchors.map(i => lm[i]), d = [b[0] - a[0], b[1] - a[1]], q = d[0] ** 2 + d[1] ** 2;
-  lm = lm.map(([x, y]) => { const t = ((x - a[0]) * d[0] + (y - a[1]) * d[1]) / q; return [2 * (a[0] + t * d[0]) - x, 2 * (a[1] + t * d[1]) - y]; });
+function flip() { // 左右を入れ替える
+  const again = !editing && photoCv && part.turn?.(photoCv);
+  if (again) lm = again;
+  else if (part.fit?.type === 'limb') lm = lm.map((_, i) => lm[i ^ 1]); // 腕や脚は、両ふちの組を入れ替える
+  else {
+    let a = lm[part.anchors[0]], d = part.anchors.map(i => lm[i]).reduce((p, q) => [q[0] - p[0], q[1] - p[1]]); // 手は手首と中指の線が軸
+    if (part.fit) { // ほかは、図の縦の線が写真でどちらを向いているかを調べて軸にする
+      const mean = p => [0, 1].map(k => p.reduce((s, q) => s + q[k], 0) / p.length), S = part.sample, m = mean(S); a = mean(lm);
+      const turn = r => S.reduce((s, q, i) => { const x = (q[0] - m[0]) * r, y = q[1] - m[1], X = lm[i][0] - a[0], Y = lm[i][1] - a[1]; return [s[0] + x * X + y * Y, s[1] + x * Y - y * X]; }, [0, 0]);
+      const [c, s] = [turn(1), turn(-1)].sort((p, q) => Math.hypot(...q) - Math.hypot(...p))[0]; d = [-s, c];
+    }
+    const q = d[0] ** 2 + d[1] ** 2; lm = lm.map(([x, y]) => { const t = ((x - a[0]) * d[0] + (y - a[1]) * d[1]) / q; return [2 * (a[0] + t * d[0]) - x, 2 * (a[1] + t * d[1]) - y]; });
+  }
   draw();
 }
 function setEdit(v, why = '') {
@@ -190,7 +202,7 @@ async function load(file) {
   const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
   cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
   if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = url;
-  size = [cv.width, cv.height]; editing = false; $('edit').textContent = '位置を直す';
+  photoCv = cv; size = [cv.width, cv.height]; editing = false; $('edit').textContent = '位置を直す';
   $('photo').innerHTML = `<image href="${url}" width="${size[0]}" height="${size[1]}" preserveAspectRatio="none"/>`;
   art = null; $('over').innerHTML = $('dots').innerHTML = $('tag').innerHTML = ''; sel = null; here = [];
   // 見つからないときのために、標準の形を写真の中央に置いておく
@@ -252,10 +264,9 @@ for (const id of ['native', 'pick']) $(id).onchange = e => { const f = e.target.
 
 // ---- 開始 ----
 function open(p) {
-  job++; part = p; girth = null; lm = p.sample.map(q => [...q]); size = [...p.size]; editing = false; sel = p.start; here = [];
-  if (PARTS.length < 2) $('partName').textContent = p.name;
+  job++; photoCv = null; part = p; girth = null; lm = p.sample.map(q => [...q]); size = [...p.size]; editing = false; sel = p.start; here = [];
   $('layers').style.gridTemplateColumns = `repeat(${p.layers.length},minmax(0,1fr))`; $('photo').innerHTML = p.drawSample(lm);
-  shapes = p.build(lm); layers(); fit(); draw(); show(); list();
+  shapes = p.build(lm); layers(); p.fit ? focusOn() : fit(); draw(); show(); list();
   message(p.guide, ['閉じる', () => message()]);
 }
 if (PARTS.length > 1) { // 部位が増えたら選択欄が出る
