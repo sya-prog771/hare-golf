@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id), svg = $('svg');
 const COLOR = { bone: '--bone', muscle: '--muscle', tendon: '--tendon', ligament: '--ligament', nerve: '--nerve' };
 const EDGE = { bone: '#8b7446', muscle: '#6d1410', tendon: '#14506b', ligament: '#4a2486', nerve: '#6b4e00' };
-let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0;
+let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0;
 const on = new Set(['bone', 'muscle', 'tendon']);
 const layerOf = id => shapes.find(s => s.id === id)?.layer;
 
@@ -207,20 +207,33 @@ async function load(file) {
 }
 // ---- カメラ ----
 // ページ内のカメラを使う。使えない環境では端末のカメラか写真選択に任せる
-let stream = null, asking = false;
+let stream = null, ask = 0;
+const noCam = 'この画面ではカメラを使えません。スマホのカメラで先に撮ってから、その写真を選んでください。', toPick = ['写真を選ぶ', () => $('pick').click()];
+(async () => { // カメラが使えない画面だとわかれば、押しても動かないボタンは出さない
+  try {
+    const perm = await window.claude?.use?.('permissions');
+    if (await perm?.state?.('camera') !== 'unavailable') return;
+    $('shoot').hidden = true; $('pick').parentElement.classList.add('main');
+    if (!job0 || job0 === job) message(noCam, toPick);
+  } catch {}
+})();
 function stopCam() { stream?.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; $('cam').hidden = true; }
 $('shoot').onclick = async () => {
-  if (stream || asking) return;
+  if (stream) return;
   if (!navigator.mediaDevices?.getUserMedia) { $('native').click(); return; }
-  asking = true; message('カメラを準備しています');
+  const mine = ++ask, at = job; message('カメラを準備しています');
+  const slow = setTimeout(() => mine === ask && at === job && message('カメラが起動しません。許可の確認が出ていなければ、先に撮っておいた写真を選んでください。', toPick), 4000);
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+    const got = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+    if (mine !== ask || at !== job) { got.getTracks().forEach(t => t.stop()); return; } // 待つ間に別の写真を選んだ
+    stream = got;
     $('video').srcObject = stream; $('cam').hidden = false; message(part.guide);
     await $('video').play();
   } catch (e) {
+    if (mine !== ask || at !== job) return;
     stopCam();
-    message(e.name === 'NotFoundError' ? 'カメラが見つかりませんでした。' : 'この画面ではカメラを使えませんでした。スマホのカメラで先に撮ってから、その写真を選んでください。', ['写真を選ぶ', () => $('native').click()]);
-  } finally { asking = false; }
+    message(e.name === 'NotFoundError' ? 'カメラが見つかりませんでした。' : noCam, toPick);
+  } finally { clearTimeout(slow); }
 };
 $('camStop').onclick = () => { stopCam(); message(); $('shoot').focus(); };
 $('snap').onclick = () => {
@@ -245,4 +258,5 @@ if (PARTS.length > 1) { // 部位が増えたら選択欄が出る
 }
 const stageSize = new ResizeObserver(() => overlay()); stageSize.observe($('stage'));
 open(PARTS[0]);
+job0 = job;
 }
