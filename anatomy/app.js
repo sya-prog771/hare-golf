@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id), svg = $('svg');
 const COLOR = { bone: '--bone', muscle: '--muscle', tendon: '--tendon', ligament: '--ligament', nerve: '--nerve' };
 const EDGE = { bone: '#8b7446', muscle: '#6d1410', tendon: '#14506b', ligament: '#4a2486', nerve: '#6b4e00' };
-let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0, girth = null;
+let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0, girth = null, real = true, scene, made, art;
 const on = new Set(['bone', 'muscle', 'tendon']);
 const layerOf = id => shapes.find(s => s.id === id)?.layer;
 
@@ -19,12 +19,28 @@ function draw() {
       ? `<path d="${q.d}" fill="none" stroke="${hot ? '#fff' : e}" stroke-width="${q.w + edge * 2}"/><path d="${q.d}" fill="none" stroke="${c}" stroke-width="${q.w}"/>`
       : `<path d="${q.d}" fill="${c}" fill-opacity="${q.sheer ? (hot ? .7 : .42) : 1}" stroke="${hot ? '#fff' : e}" stroke-width="${edge}"/>`).join('') + '</g>';
   }).join('');
-  $('over').style.opacity = editing ? .55 : $('alpha').value / 100;
+  const live = real && !editing;
+  $('over').style.opacity = live ? 0 : editing ? .55 : $('alpha').value / 100; // リアル表示でもタップの判定に使う
+  if (live) {
+    const key = JSON.stringify([part.id, lm, girth]);
+    if (key !== made) { const o = part.outline(lm, girth); scene = RealView.build(shapes, o, o.mm); made = key; }
+    art = RealView.compose(scene, on, sel);
+  } else art = null;
   overlay();
+}
+// リアル表示の絵を、いまの拡大位置に合わせて画面へ写す
+function blit() {
+  const c = $('real'), r = $('stage').getBoundingClientRect(), dpr = Math.min(3, devicePixelRatio || 1), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const g = c.getContext('2d'), m = svg.getScreenCTM(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); if (!art || !m) return;
+  g.setTransform(m.a * dpr, 0, 0, m.d * dpr, (m.e - r.left) * dpr, (m.f - r.top) * dpr);
+  g.beginPath(); g.rect(0, 0, ...size); g.save(); g.clip(); g.globalAlpha = $('alpha').value / 100; g.imageSmoothingQuality = 'high';
+  g.drawImage(art, scene.box.x, scene.box.y, art.width / scene.k, art.height / scene.k); g.restore();
 }
 // 拡大率に左右されない大きさで描くもの（名札と目印）
 function overlay() {
   const m = svg.getScreenCTM(); if (!m || !m.a) return;
+  blit();
   const k = 1 / m.a;
   const g = sel && !editing && $('over').querySelector(`[data-id="${sel}"]`);
   $('tag').innerHTML = '';
@@ -40,7 +56,7 @@ function overlay() {
     return `<circle data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${(big ? 13 : 8) * k}" fill="${big ? '#ffd438' : '#fff'}" stroke="#093239" stroke-width="${2.5 * k}"><title>${part.points[i]}</title></circle>`;
   }).join('');
 }
-function setView(v) { view = v; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); overlay(); }
+function setView(v) { view = v; for (const s of [svg, $('back')]) s.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); overlay(); }
 const fit = () => setView({ x: 0, y: 0, w: size[0], h: size[1] });
 function focusOn() { // 写った手が小さいときは寄って表示する
   const xs = lm.map(p => p[0]), ys = lm.map(p => p[1]);
@@ -129,7 +145,8 @@ svg.onpointerup = svg.onpointercancel = e => {
 };
 svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, toSvg(e.clientX, e.clientY)); }, { passive: false });
 $('zin').onclick = () => zoom(1.5); $('zout').onclick = () => zoom(1 / 1.5); $('zfit').onclick = fit;
-$('alpha').oninput = draw;
+$('alpha').oninput = () => { if (!art) $('over').style.opacity = editing ? .55 : $('alpha').value / 100; blit(); };
+$('style').onclick = () => { real = !real; $('style').textContent = real ? '図解にする' : 'リアルにする'; $('style').setAttribute('aria-pressed', real); document.body.classList.toggle('real', real); draw(); };
 
 // 黄色い2点は全体を回転・拡大しながら動かす。白い点は1つずつ動かす
 function movePoint(i, to) {
@@ -172,7 +189,7 @@ async function load(file) {
   if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = url;
   size = [cv.width, cv.height]; editing = false; $('edit').textContent = '位置を直す';
   $('photo').innerHTML = `<image href="${url}" width="${size[0]}" height="${size[1]}" preserveAspectRatio="none"/>`;
-  $('over').innerHTML = $('dots').innerHTML = $('tag').innerHTML = ''; sel = null; here = [];
+  art = null; $('over').innerHTML = $('dots').innerHTML = $('tag').innerHTML = ''; sel = null; here = [];
   // 見つからないときのために、標準の形を写真の中央に置いておく
   const s = Math.min(size[0] / part.size[0], size[1] / part.size[1]) * .9;
   girth = null;
