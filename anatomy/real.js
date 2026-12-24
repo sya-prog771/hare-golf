@@ -39,7 +39,7 @@ const ctx = c => c.getContext('2d', { willReadFrequently: true });
 // ---- 組織ごとの見た目 ----  thick 厚み、round 丸みの幅(mm)、gloss つや
 const LOOK = {
   bone: { thick: .85, round: 5, gloss: .14, sharp: 10, shade: .55 }, muscle: { thick: .5, round: 5, gloss: .2, sharp: 14, shade: .5 },
-  tendon: { thick: .42, round: 1.1, gloss: .2, sharp: 12, shade: .5, wide: 1.4 }, ligament: { thick: .32, round: 1.4, gloss: .12, sharp: 12, shade: .4, wide: 1.25 }, nerve: { thick: .6, round: .9, gloss: .2, sharp: 14, shade: .5, wide: 1.15 }
+  tendon: { thick: .42, round: 1.1, gloss: .2, sharp: 12, shade: .5, wide: 1.4 }, ligament: { thick: .32, round: 1.4, gloss: .12, sharp: 12, shade: .4, wide: 1.25 }, vein: { thick: .7, round: 1.4, gloss: .26, sharp: 18, shade: .5, wide: 1.05 }, artery: { thick: .85, round: 1.4, gloss: .3, sharp: 18, shade: .55, wide: 1.1 }, nerve: { thick: .6, round: .9, gloss: .2, sharp: 14, shade: .5, wide: 1.15 }
 };
 const o0 = c => c[0] / 255 * 2 - .9;
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -61,6 +61,8 @@ function skinOf(layer, x, y, d, q) {
     return [c, (fine - .5) * .22 + (wide - .5) * .4, 0];
   }
   if (layer === 'nerve') { const s = noise(d * 7, (x + y) * .12), k = noise((x + y) * .5, (x - y) * .5); return [mixc([222, 176, 62], [255, 234, 150], s * .7 + k * .35), (s - .5) * .16, 0]; }
+  if (layer === 'vein') { const n = fbm(x * .5, y * .5), v = noise(x * 2.2, y * 2.2); return [mixc([44, 58, 104], [104, 122, 172], n * .9 + v * .25), (n - .5) * .4, 0]; }
+  if (layer === 'artery') { const n = fbm(x * .5, y * .5), v = noise(d * 6, (x + y) * .2); return [mixc([146, 24, 22], [218, 74, 60], n * .7 + v * .35), (n - .5) * .25, 0]; }
   if (q.dir) d = 20 + Math.abs(400 - (x - q.dir[0][0]) * q.dir[1][1] + (y - q.dir[0][1]) * q.dir[1][0]) * .8; // 膜は決まった向きの線維
   const f = noise(d * 4 + noise(x * .15, y * .15) * 1.5, (x + y) * .05), g = noise(d * 9, (x - y) * .06);
   if (layer === 'tendon') return [mixc(mixc([198, 196, 188], [247, 244, 234], f * .7 + g * .4), [232, 204, 182], fbm(x * .2, y * .2) * .3), (f - .5) * .09 + (g - .5) * .05, 0];
@@ -89,8 +91,8 @@ function paint(shape, layer, path, box, k, mm) {
   // 腱や靱帯の端は、骨や隣の組織へ溶け込ませる（神経は先だけ）
   const keep = new Float32Array(w * h).fill(1);
   if (shape.w) {
-    const v = shape.d.match(/-?[\d.]+/g).map(Number), half = shape.w * (L.wide ?? 1) / 2 * k, far = one * (layer === 'nerve' ? 3 : layer === 'tendon' ? 3.4 : 2.2);
-    const tips = [[v.at(-2), v.at(-1), v.at(-4), v.at(-3)]]; if (layer !== 'nerve') tips.push(v.slice(0, 4)); // 端の点と、その手前の点
+    const v = shape.d.match(/-?[\d.]+/g).map(Number), half = shape.w * (L.wide ?? 1) / 2 * k, soft = layer === 'nerve' || layer === 'vein' || layer === 'artery', far = one * (soft ? 3 : layer === 'tendon' ? 3.4 : 2.2);
+    const tips = [[v.at(-2), v.at(-1), v.at(-4), v.at(-3)]]; if (!soft) tips.push(v.slice(0, 4)); // 端の点と、その手前の点
     for (const [a, b, a2, b2] of tips) {
       const X = (a - box.x) * k - x0, Y = (b - box.y) * k - y0, l = Math.hypot(a2 - a, b2 - b) || 1, ux = (a2 - a) / l, uy = (b2 - b) / l, r = far + half * 2 + one;
       for (let y = Math.max(0, Math.floor(Y - r)); y < Math.min(h, Y + r); y++) for (let x = Math.max(0, Math.floor(X - r)); x < Math.min(w, X + r); x++) {
@@ -144,19 +146,19 @@ window.RealView = {
   build(shapes, skin, mm) {
     const all = skin.paths.map(p => bounds(p)), x = Math.min(...all.map(b => b[0])), y = Math.min(...all.map(b => b[1])), box = { x, y, w: Math.max(...all.map(b => b[2])) - x, h: Math.max(...all.map(b => b[3])) - y };
     const k = Math.min(6 / mm, 1400 / Math.max(box.w, box.h)), base = opening(skin, box, k, mm);
-    const items = shapes.map(s => ({ id: s.id, layer: s.layer, shapes: s.shapes, art: null }));
+    const items = shapes.map(s => ({ id: s.id, layer: s.layer, look: s.tone ?? s.layer, shapes: s.shapes, art: null }));
     return { box, k, mm, base, items };
   },
   // 表示する層の絵だけを作り、重ねて1枚にする
   compose(v, shown, sel) {
     const { box, k, mm } = v, out = canvas(v.base.c.width, v.base.c.height), g = out.getContext('2d'), top = canvas(out.width, out.height), t = top.getContext('2d');
-    const put = (to, it) => { it.art ??= it.shapes.map(s => { s.box = bounds(s.d, (s.w ?? 0) * 1.4); return paint(s, it.layer, new Path2D(s.d), box, k, mm); }); for (const a of it.art) if (a) to.drawImage(a.c, a.x, a.y); };
+    const put = (to, it) => { it.art ??= it.shapes.map(s => { s.box = bounds(s.d, (s.w ?? 0) * 1.4); return paint(s, it.look, new Path2D(s.d), box, k, mm); }); for (const a of it.art) if (a) to.drawImage(a.c, a.x, a.y); };
     for (const it of v.items) if (shown.has(it.layer) || it.id === sel) put(t, it);
     const hot = sel && v.items.find(i => i.id === sel);
     if (hot) {
       t.globalCompositeOperation = 'source-atop'; t.fillStyle = 'rgba(20,8,8,.5)'; t.fillRect(0, 0, top.width, top.height); t.globalCompositeOperation = 'source-over';
       t.save(); t.setTransform(k, 0, 0, k, -box.x * k, -box.y * k); t.lineJoin = t.lineCap = 'round'; t.strokeStyle = '#fff'; t.shadowColor = '#fff'; t.shadowBlur = mm * k * 2;
-      for (const s of hot.shapes) { t.lineWidth = (s.w ?? 0) * (LOOK[hot.layer].wide ?? 1) + mm; t.stroke(new Path2D(s.d)); } t.restore(); put(t, hot);
+      for (const s of hot.shapes) { t.lineWidth = (s.w ?? 0) * (LOOK[hot.look].wide ?? 1) + mm; t.stroke(new Path2D(s.d)); } t.restore(); put(t, hot);
     }
     t.globalCompositeOperation = 'destination-in'; t.drawImage(v.base.hole, 0, 0);
     g.drawImage(v.base.c, 0, 0); if (hot) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(20,8,8,.35)'; g.fillRect(0, 0, out.width, out.height); g.globalCompositeOperation = 'source-over'; }

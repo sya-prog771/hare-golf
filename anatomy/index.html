@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>からだ透視図鑑</title>
-<meta name="claude:search" content="体の部位の写真に、骨・筋肉・腱・靱帯・神経の標準的な解剖図を重ねて学ぶ日本語の学習アプリ。手の甲の写真を撮るか選んで関節の位置を自動で見つけて図を合わせ、組織をタップすると名前・役割・よくあるけがが出る。皮膚を開いたような立体的な表示と、色分けの図解を切り替えられる。解剖学アトラス、人体図鑑。">
+<meta name="claude:search" content="体の部位の写真に、骨・筋肉・腱・靱帯・血管・神経の標準的な解剖図を重ねて学ぶ日本語の学習アプリ。手の甲の写真を撮るか選んで関節の位置を自動で見つけて図を合わせ、組織をタップすると名前・役割・よくあるけがが出る。皮膚を開いたような立体的な表示と、色分けの図解を切り替えられる。解剖学アトラス、人体図鑑。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b2226);--ink:light-dark(#10292d,#eaf4f3);--soft:light-dark(#4b6468,#a5c0c1);--line:light-dark(#cfdcdc,#28474c);--field:#0e4a52;--deep:#093239;--hot:light-dark(#b8322a,#ff9a86);
---bone:#f6ead0;--muscle:#d5493f;--tendon:#a8e0f7;--ligament:#c39bf0;--nerve:#ffd438}
+--bone:#f6ead0;--muscle:#d5493f;--tendon:#a8e0f7;--ligament:#c39bf0;--nerve:#ffd438;--vein:#6d8cf0;--artery:#f0453a;--vessel:linear-gradient(90deg,#f0453a 50%,#6d8cf0 50%)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-.real{--bone:#ead8ae;--muscle:#b8392f;--tendon:#ffffff;--ligament:#dba98e;--nerve:#f2cf55}
+.real{--bone:#ead8ae;--muscle:#b8392f;--tendon:#ffffff;--ligament:#dba98e;--nerve:#f2cf55;--vein:#5a6fae;--artery:#c8352c;--vessel:linear-gradient(90deg,#c8352c 50%,#5a6fae 50%)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -26,13 +26,13 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 #stage{position:relative;background:var(--field);height:58svh;min-height:380px;overflow:hidden}
 #back,#real{position:absolute;inset:0;width:100%;height:100%}
 #svg{position:relative;display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
-#layers{background:var(--deep);color:#fff;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:8px 16px 4px}
+#layers{background:var(--deep);color:#fff;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:8px 16px 4px}
 #layers button{background:#ffffff14;color:#cfe0e0;padding:0 4px;gap:6px;font-size:15px}
-#layers i{width:12px;height:12px;border-radius:50%;border:2px solid var(--c);flex:none}
+#layers i{width:13px;height:13px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 1.5px #fff6}
 #layers [aria-pressed=true]{background:#fff;color:#093239}
-#layers [aria-pressed=true] i{background:var(--c);border-color:#093239}
+#layers [aria-pressed=false]{opacity:.8}#layers [aria-pressed=true] i{box-shadow:0 0 0 1.5px #093239}
 .tune{flex-wrap:wrap;background:var(--deep);color:#fff;display:flex;gap:12px;align-items:center;padding:0 16px 6px;font-size:14px}
-.tune label{display:flex;gap:10px;white-space:nowrap;align-items:center;flex:1}.tune input{flex:1;min-width:70px;accent-color:var(--nerve);height:44px;max-width:260px}
+.tune label{display:flex;gap:10px;white-space:nowrap;align-items:center;flex:1}.tune input{flex:1;min-width:36px;accent-color:var(--nerve);height:44px;max-width:260px}
 .tune button{flex:none;background:none;color:#fff;text-decoration:underline;text-underline-offset:4px;padding:0 4px;font-size:15px}
 #zoom{position:absolute;right:10px;bottom:10px;display:grid;gap:6px}
 #zoom button{width:44px;background:#fffffff0;color:#093239;font-size:20px;padding:0;box-shadow:0 0 0 1px #0932394d}
@@ -60,6 +60,7 @@ details{margin-top:22px;border-top:1px solid var(--line)}summary{min-height:48px
 .dim{opacity:.5}
 #tag rect{fill:#fff}#tag text{fill:#10292d;font-weight:700}
 #dots circle{cursor:grab}
+@media(max-width:480px){#layers button{flex-direction:column;gap:3px;font-size:14px;line-height:1.2;min-height:48px}}
 @media(max-width:430px){header{gap:8px;padding:8px 12px}h1{font-size:17px}.btn{padding:0 10px!important;font-size:15px}}
 @media(min-width:860px){
  body{display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1.35fr) minmax(340px,1fr)}

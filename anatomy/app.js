@@ -1,11 +1,12 @@
 // 本体：写真の表示、目印の検出と手直し、重ね描き、タップ。部位ごとの内容は parts/ にある。
 {
 const $ = id => document.getElementById(id), svg = $('svg');
-const COLOR = { bone: '--bone', muscle: '--muscle', tendon: '--tendon', ligament: '--ligament', nerve: '--nerve' };
-const EDGE = { bone: '#8b7446', muscle: '#6d1410', tendon: '#14506b', ligament: '#4a2486', nerve: '#6b4e00' };
+const COLOR = { bone: '--bone', muscle: '--muscle', tendon: '--tendon', ligament: '--ligament', nerve: '--nerve', vessel: '--vessel', vein: '--vein', artery: '--artery' };
+const EDGE = { bone: '#8b7446', muscle: '#6d1410', tendon: '#14506b', ligament: '#4a2486', nerve: '#6b4e00', vein: '#16265c', artery: '#5e0a0a' };
 let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0, job0 = 0, girth = null, real = true, scene, made, art;
-const on = new Set(['bone', 'muscle', 'tendon']);
+const on = new Set(['bone', 'muscle', 'tendon', 'vessel']);
 const layerOf = id => shapes.find(s => s.id === id)?.layer;
+const toneOf = id => { const s = shapes.find(s => s.id === id); return s?.tone ?? s?.layer; };
 
 // ---- 描画 ----
 function draw() {
@@ -13,7 +14,7 @@ function draw() {
   $('frame').setAttribute('width', size[0]); $('frame').setAttribute('height', size[1]);
   const px = Math.max(size[0], size[1]) / 1300;
   $('over').innerHTML = shapes.filter(s => on.has(s.layer) || s.id === sel).map(s => {
-    const c = `var(${COLOR[s.layer]})`, e = EDGE[s.layer], hot = s.id === sel;
+    const c = `var(${COLOR[s.tone ?? s.layer]})`, e = EDGE[s.tone ?? s.layer], hot = s.id === sel;
     const edge = (hot ? 3.4 : 1.6) * px;
     return `<g class="s${sel && !hot ? ' dim' : ''}" data-id="${s.id}">` + s.shapes.map(q => q.w
       ? `<path d="${q.d}" fill="none" stroke="${hot ? '#fff' : e}" stroke-width="${q.w + edge * 2}"/><path d="${q.d}" fill="none" stroke="${c}" stroke-width="${q.w}"/>`
@@ -69,7 +70,7 @@ function zoom(f, c = [view.x + view.w / 2, view.y + view.h / 2]) {
 }
 
 // ---- 説明 ----
-const chip = id => `<button class="chip" data-go="${id}" style="--c:var(${COLOR[layerOf(id)]})" aria-current="${id === sel}">${part.info[id].name}</button>`;
+const chip = id => `<button class="chip" data-go="${id}" style="--c:var(${COLOR[toneOf(id)]})" aria-current="${id === sel}">${part.info[id].name}</button>`;
 function show() {
   const t = sel && part.info[sel];
   $('here').hidden = here.length < 2;
