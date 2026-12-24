@@ -40,8 +40,10 @@ function geometry(lm) {
   const top = u => { const i = Math.max(0, Math.min(2, Math.floor(u * 3))); return mix(mcp[i], mcp[i + 1], u * 3 - i); };
   // 手のひら座標：u=0 示指側 → 1 小指側、v=0 手首 → 1 指の付け根、v<0 前腕
   const P = (u, v) => {
-    const b = add(wrist, e, (u - .47) * W * .82);
-    return v >= 0 ? mix(b, top(u), v) : add(b, sub(fore, wrist), -v / .4);
+    const w = (u - .47) * W * .82;
+    if (v >= 0) return mix(add(wrist, e, w), top(u), v);
+    const across = unit(mix(e, side(unit(sub(wrist, fore))), Math.min(1, -v / .12)));  // 手首を曲げていれば前腕に沿わせる
+    return add(add(wrist, across, w), sub(fore, wrist), -v / .4);
   };
   const base = [lm[1], P(.13, .36), P(.4, .37), P(.63, .36), P(.86, .34)];
   const chain = FN.map((_, f) => [base[f], ...(f ? [1, 2, 3, 4] : [2, 3, 4]).map(j => lm[f * 4 + j])]);
@@ -238,8 +240,6 @@ const template = [[470, 1010], [335, 925], [240, 800], [172, 690], [118, 600], [
   anchors: [0, 12],
   size: [1000, 1300], sample: template, start: 'edc', build, info,
   layers: [['bone', '骨'], ['muscle', '筋肉'], ['tendon', '腱'], ['ligament', '靱帯'], ['nerve', '神経']],
-  // 検出された21点に、手首の先（前腕）の点を足す
-  complete: lm => [...lm, add(lm[0], sub(lm[9], lm[0]), -.4)],
   // 親指の向きと、検出器が答えた右手・左手が食い違えば、手のひら側が写っている
   check(lm, hand) {
     const a = sub(lm[9], lm[0]), b = sub(lm[17], lm[5]), right = a[0] * b[1] - a[1] * b[0] > 0;

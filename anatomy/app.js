@@ -159,20 +159,7 @@ function message(text, action) {
 }
 
 // ---- 写真と検出 ----
-const detectors = {
-  hand: () => detectors._hand ??= (async () => {
-    const at = f => new URL('vendor/' + f, document.baseURI).href;
-    const [{ HandLandmarker }, model] = await Promise.all([import(at('vision_bundle.js')), bytes(at('hand_landmarker.task'))]);
-    return HandLandmarker.createFromOptions({ wasmLoaderPath: at('vision_wasm_internal.js'), wasmBinaryPath: at('vision_wasm_internal.wasm') },
-      { baseOptions: { modelAssetBuffer: model, delegate: 'CPU' }, runningMode: 'IMAGE', numHands: 1, minHandDetectionConfidence: .3 });
-  })().catch(e => { detectors._hand = null; throw e; })
-};
-async function bytes(url) {
-  const r = await fetch(url); if (!r.ok) throw Error('model ' + r.status);
-  const parts = [], rd = r.body.getReader(); let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; message(`初回の準備中（${(n / 1e6).toFixed(1)} MB 受信）`); }
-  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
-}
+const detectors = { hand: (cv, progress) => HandDetect.find(cv, progress) };
 async function load(file) {
   const my = ++job;
   message('写真を読み込んでいます');
@@ -190,20 +177,14 @@ async function load(file) {
   const s = Math.min(size[0] / part.size[0], size[1] / part.size[1]) * .9;
   lm = part.sample.map(p => [size[0] / 2 + (p[0] - part.size[0] / 2) * s, size[1] / 2 + (p[1] - part.size[1] / 2) * s]);
   fit(); show(); $('tag').innerHTML = '';
-  let why = '';
+  let why = '手を見つけられませんでした。指を開いて、明るい場所で手全体が入るように撮った写真を選んでください。';
   try {
-    const det = await detectors[part.detector]();
+    message('手の位置を調べています');
+    const r = await detectors[part.detector](cv, n => my === job && message(n === null ? '手の位置を調べています' : `初回だけの準備中（${(n / 1e6).toFixed(1)} / 約10 MB）`));
     if (my !== job) return;
-    message('関節の位置を調べています'); await new Promise(r => setTimeout(r, 30));
-    const r = det.detect(cv);
-    if (r.landmarks[0]) {
-      lm = part.complete(r.landmarks[0].map(p => [p.x * size[0], p.y * size[1]]));
-      focusOn(); draw(); message(part.check?.(lm, r.handedness[0][0]));
-      return;
-    }
-    why = '手を見つけられませんでした。';
-  } catch (e) { console.error(e); why = '自動で合わせる機能を使えませんでした。'; }
-  if (my === job) setEdit(true, why);
+    if (r) { lm = r.points; focusOn(); draw(); message(part.check?.(lm, r.hand)); return; }
+  } catch (e) { console.error(e); why = '自動で合わせられませんでした。通信状態を確かめて、もう一度写真を選んでください。'; }
+  if (my === job) message(why, ['自分で合わせる', () => setEdit(true)]);
 }
 // ---- カメラ ----
 // ページ内のカメラを使う。使えない環境では端末のカメラか写真選択に任せる

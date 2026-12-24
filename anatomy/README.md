@@ -4,10 +4,12 @@
 
 - `index.html` / `app.js` … 共通の本体（写真、検出、重ね描き、タップ、位置の手直し）
 - `parts/hand-dorsum.js` … 手の甲のデータ
-- `vendor/` … 手の関節を見つける MediaPipe（写真は端末の外に出ません。@mediapipe/tasks-vision 0.10.21 と Hand Landmarker、いずれも Apache-2.0）
+- `hand-detect.js` … 写真から手の21関節と前腕の向きを見つける（計算は端末の中だけ）
+- `lib/` … TensorFlow.js 4.22.0（Apache-2.0）
+- `model/` … MediaPipe Hand Landmarker（Apache-2.0）をJSONに変換したもの。約10MBあるため git には入れず、`tools/build-model.py` で作る
 
 部位の追加：`parts/` に同じ形のファイルを作り `PARTS` に push し、`index.html` で読み込むと、上部に部位の選択欄が出ます。手以外の部位では `app.js` の `detectors` に検出器を足します。
 
-準備：`sh fetch-vendor.sh`（約17MB。`vendor/` は git に入れていません）。なくても動きますが、位置合わせが手動になります。
+準備：`pip install tflite numpy && python3 tools/build-model.py`
 
 動かす：`python3 -m http.server` をこのフォルダで実行し、ブラウザで開く。
