@@ -1,0 +1,223 @@
+// 本体：写真の表示、目印の検出と手直し、重ね描き、タップ。部位ごとの内容は parts/ にある。
+{
+const $ = id => document.getElementById(id), svg = $('svg');
+const COLOR = { bone: '--bone', muscle: '--muscle', tendon: '--tendon', ligament: '--ligament', nerve: '--nerve' };
+const EDGE = { bone: '#8b7446', muscle: '#6d1410', tendon: '#14506b', ligament: '#4a2486', nerve: '#6b4e00' };
+let part = PARTS[0], lm = [], size = [1, 1], shapes = [], view, sel, here = [], editing = false, photoUrl, job = 0;
+const on = new Set(['bone', 'muscle', 'tendon']);
+const layerOf = id => shapes.find(s => s.id === id)?.layer;
+
+// ---- 描画 ----
+function draw() {
+  shapes = part.build(lm);
+  $('frame').setAttribute('width', size[0]); $('frame').setAttribute('height', size[1]);
+  const px = Math.max(size[0], size[1]) / 1300;
+  $('over').innerHTML = shapes.filter(s => on.has(s.layer) || s.id === sel).map(s => {
+    const c = `var(${COLOR[s.layer]})`, e = EDGE[s.layer], hot = s.id === sel;
+    const edge = (hot ? 3.4 : 1.6) * px;
+    return `<g class="s${sel && !hot ? ' dim' : ''}" data-id="${s.id}">` + s.shapes.map(q => q.w
+      ? `<path d="${q.d}" fill="none" stroke="${hot ? '#fff' : e}" stroke-width="${q.w + edge * 2}"/><path d="${q.d}" fill="none" stroke="${c}" stroke-width="${q.w}"/>`
+      : `<path d="${q.d}" fill="${c}" fill-opacity="${q.sheer ? (hot ? .7 : .42) : 1}" stroke="${hot ? '#fff' : e}" stroke-width="${edge}"/>`).join('') + '</g>';
+  }).join('');
+  $('over').style.opacity = editing ? .55 : $('alpha').value / 100;
+  overlay();
+}
+// 拡大率に左右されない大きさで描くもの（名札と目印）
+function overlay() {
+  const m = svg.getScreenCTM(); if (!m || !m.a) return;
+  const k = 1 / m.a;
+  const g = sel && !editing && $('over').querySelector(`[data-id="${sel}"]`);
+  $('tag').innerHTML = '';
+  if (g) {
+    const b = g.getBBox(), name = part.info[sel].name, w = (name.length * 15 + 20) * k, h = 28 * k;
+    const x = Math.max(view.x + 4 * k, Math.min(view.x + view.w - w - 4 * k, b.x + b.width / 2 - w / 2));
+    const y = Math.max(view.y + 6 * k, b.y - h - 8 * k);
+    $('tag').innerHTML = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${6 * k}"/><text x="${x + w / 2}" y="${y + 19.5 * k}" font-size="${15 * k}" text-anchor="middle">${name}</text>`;
+    $('tag').style.pointerEvents = 'none';
+  }
+  $('dots').innerHTML = !editing ? '' : lm.map((p, i) => {
+    const big = part.anchors.includes(i);
+    return `<circle data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${(big ? 13 : 8) * k}" fill="${big ? '#ffd438' : '#fff'}" stroke="#093239" stroke-width="${2.5 * k}"><title>${part.points[i]}</title></circle>`;
+  }).join('');
+}
+function setView(v) { view = v; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); overlay(); }
+const fit = () => setView({ x: 0, y: 0, w: size[0], h: size[1] });
+function focusOn() { // 写った手が小さいときは寄って表示する
+  const xs = lm.map(p => p[0]), ys = lm.map(p => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, m = Math.max(w, h) * .14;
+  setView({ x: x0 - m, y: y0 - m, w: w + 2 * m, h: h + 2 * m });
+}
+function zoom(f, c = [view.x + view.w / 2, view.y + view.h / 2]) {
+  const w = Math.max(size[0] / 10, Math.min(size[0] * 1.5, view.w / f)), r = w / view.w;
+  setView({ x: c[0] - (c[0] - view.x) * r, y: c[1] - (c[1] - view.y) * r, w, h: view.h * r });
+}
+
+// ---- 説明 ----
+const chip = id => `<button class="chip" data-go="${id}" style="--c:var(${COLOR[layerOf(id)]})" aria-current="${id === sel}">${part.info[id].name}</button>`;
+function show() {
+  const t = sel && part.info[sel];
+  $('here').hidden = here.length < 2;
+  $('here').innerHTML = 'この場所で重なる組織 ' + here.map(chip).join('');
+  $('detail').innerHTML = t ? `<h2>${t.name}</h2><p class="sub">${part.layers.find(l => l[0] === layerOf(sel))[1]}　${t.kana}　<span lang="en">${t.en}</span></p>
+    <h3>場所</h3><p>${t.place}</p><h3>役割</h3><p>${t.role}</p><h3>よくあるけが・病気</h3><dl>${t.inj.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`
+    : '<h2>組織をタップ</h2><p>図の気になるところをタップすると、名前・役割・よくあるけがが出ます。</p>';
+}
+function select(id, around = []) { sel = id; here = around; draw(); show(); }
+function list() {
+  $('list').innerHTML = part.layers.map(([k, n]) => `<h3>${n}</h3><div>${shapes.filter(s => s.layer === k).map(s => chip(s.id)).join('')}</div>`).join('');
+}
+function layers() {
+  $('layers').innerHTML = part.layers.map(([k, n]) => `<button data-l="${k}" aria-pressed="${on.has(k)}" style="--c:var(${COLOR[k]})"><i></i>${n}</button>`).join('');
+}
+$('layers').onclick = e => {
+  const k = e.target.closest('button')?.dataset.l; if (!k) return;
+  on.has(k) ? on.delete(k) : on.add(k);
+  if (sel && !on.has(layerOf(sel))) { sel = null; here = []; }
+  layers(); draw(); show(); $('layers').querySelector(`[data-l="${k}"]`).focus();
+};
+$('panel').onclick = e => {
+  const id = e.target.closest('[data-go]')?.dataset.go; if (!id) return;
+  const inList = e.target.closest('#list');
+  on.add(layerOf(id)); layers(); select(id, inList ? [] : here);
+  if (inList) { $('stage').scrollIntoView({ block: 'start' }); $('panel').scrollTop = 0; list(); }
+};
+// タップした点のまわりも調べ、細い腱や神経を選びやすくする
+function pickAt(x, y) {
+  const found = [];
+  for (const r of [0, 5, 10]) for (let a = 0; a < (r ? 8 : 1); a++)
+    for (const el of document.elementsFromPoint(x + r * Math.cos(a * Math.PI / 4), y + r * Math.sin(a * Math.PI / 4))) {
+      const id = el.closest?.('#over [data-id]')?.dataset.id;
+      if (id && !found.includes(id)) found.push(id);
+    }
+  select(found[0] ?? null, found);
+}
+
+// ---- 指の操作 ----
+const ptr = new Map(); let drag = null;
+const toSvg = (x, y) => { const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
+svg.onpointerdown = e => {
+  try { svg.setPointerCapture(e.pointerId); } catch {}
+  ptr.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptr.size > 1) { drag = { kind: 'pinch' }; return; }
+  drag = { kind: 'tap', x: e.clientX, y: e.clientY };
+  if (editing) {
+    const c = toSvg(e.clientX, e.clientY), r = 28 / svg.getScreenCTM().a;
+    const d = lm.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])), i = d.indexOf(Math.min(...d));
+    if (d[i] < r) drag = { kind: 'dot', i };
+  }
+};
+svg.onpointermove = e => {
+  const old = ptr.get(e.pointerId); if (!old || !drag) return;
+  const now = [e.clientX, e.clientY];
+  if (drag.kind === 'pinch' && ptr.size === 2) {
+    const o = [...ptr].find(([id]) => id !== e.pointerId)[1], gap = p => Math.hypot(p[0] - o[0], p[1] - o[1]);
+    const a = toSvg((old[0] + o[0]) / 2, (old[1] + o[1]) / 2);
+    ptr.set(e.pointerId, now);
+    zoom(gap(now) / Math.max(1, gap(old)), a);
+    const b = toSvg((now[0] + o[0]) / 2, (now[1] + o[1]) / 2);
+    setView({ ...view, x: view.x + a[0] - b[0], y: view.y + a[1] - b[1] });
+    return;
+  }
+  ptr.set(e.pointerId, now);
+  if (drag.kind === 'dot') { movePoint(drag.i, toSvg(...now)); draw(); return; }
+  if (drag.kind === 'tap' && Math.hypot(now[0] - drag.x, now[1] - drag.y) > 8) drag.kind = 'pan';
+  if (drag.kind === 'pan') { const a = toSvg(...old), b = toSvg(...now); setView({ ...view, x: view.x + a[0] - b[0], y: view.y + a[1] - b[1] }); }
+};
+svg.onpointerup = svg.onpointercancel = e => {
+  if (drag?.kind === 'tap' && e.type === 'pointerup' && !editing) pickAt(e.clientX, e.clientY);
+  ptr.delete(e.pointerId); if (!ptr.size) drag = null;
+};
+svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, toSvg(e.clientX, e.clientY)); }, { passive: false });
+$('zin').onclick = () => zoom(1.5); $('zout').onclick = () => zoom(1 / 1.5); $('zfit').onclick = fit;
+$('alpha').oninput = draw;
+
+// 黄色い2点は全体を回転・拡大しながら動かす。白い点は1つずつ動かす
+function movePoint(i, to) {
+  if (!part.anchors.includes(i)) { lm[i] = to; return; }
+  const o = lm[part.anchors.find(a => a !== i)], p = lm[i];
+  const a = [p[0] - o[0], p[1] - o[1]], b = [to[0] - o[0], to[1] - o[1]], q = a[0] ** 2 + a[1] ** 2;
+  if (Math.hypot(...b) < size[0] / 20 || !q) return;
+  const c = (a[0] * b[0] + a[1] * b[1]) / q, s = (a[0] * b[1] - a[1] * b[0]) / q;
+  lm = lm.map(([x, y]) => [o[0] + c * (x - o[0]) - s * (y - o[1]), o[1] + s * (x - o[0]) + c * (y - o[1])]);
+}
+function flip() { // 手首と中指の線を軸に左右を入れ替える
+  const [a, b] = part.anchors.map(i => lm[i]), d = [b[0] - a[0], b[1] - a[1]], q = d[0] ** 2 + d[1] ** 2;
+  lm = lm.map(([x, y]) => { const t = ((x - a[0]) * d[0] + (y - a[1]) * d[1]) / q; return [2 * (a[0] + t * d[0]) - x, 2 * (a[1] + t * d[1]) - y]; });
+  draw();
+}
+function setEdit(v, why = '') {
+  editing = v; $('edit').setAttribute('aria-pressed', v); $('edit').textContent = v ? '完了' : '位置を直す';
+  if (v) { message(why + '黄色の点で全体を合わせ、白い点で関節を微調整します。', ['左右を反転', flip]); } else message();
+  draw();
+}
+$('edit').onclick = () => setEdit(!editing);
+function message(text, action) {
+  $('msg').hidden = !text; $('msg').textContent = '';
+  if (!text) return;
+  const s = document.createElement('span'); s.textContent = text; $('msg').append(s);
+  if (action) { const b = document.createElement('button'); b.textContent = action[0]; b.onclick = action[1]; $('msg').append(b); }
+}
+
+// ---- 写真と検出 ----
+const detectors = {
+  hand: () => detectors._hand ??= (async () => {
+    const at = f => new URL('vendor/' + f, document.baseURI).href;
+    const [{ HandLandmarker }, model] = await Promise.all([import(at('vision_bundle.js')), bytes(at('hand_landmarker.task'))]);
+    return HandLandmarker.createFromOptions({ wasmLoaderPath: at('vision_wasm_internal.js'), wasmBinaryPath: at('vision_wasm_internal.wasm') },
+      { baseOptions: { modelAssetBuffer: model, delegate: 'CPU' }, runningMode: 'IMAGE', numHands: 1, minHandDetectionConfidence: .3 });
+  })().catch(e => { detectors._hand = null; throw e; })
+};
+async function bytes(url) {
+  const r = await fetch(url); if (!r.ok) throw Error('model ' + r.status);
+  const parts = [], rd = r.body.getReader(); let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; message(`初回の準備中（${(n / 1e6).toFixed(1)} MB 受信）`); }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
+}
+async function load(file) {
+  const my = ++job;
+  message('写真を読み込んでいます');
+  const url = URL.createObjectURL(file), img = new Image();
+  try { img.src = url; await img.decode(); } catch { URL.revokeObjectURL(url); if (my === job) message('この画像は開けませんでした。別の写真を選んでください。'); return; }
+  if (my !== job) return URL.revokeObjectURL(url);
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = url;
+  size = [cv.width, cv.height]; editing = false; $('edit').textContent = '位置を直す';
+  $('photo').innerHTML = `<image href="${url}" width="${size[0]}" height="${size[1]}" preserveAspectRatio="none"/>`;
+  $('over').innerHTML = $('dots').innerHTML = $('tag').innerHTML = ''; sel = null; here = [];
+  // 見つからないときのために、標準の形を写真の中央に置いておく
+  const s = Math.min(size[0] / part.size[0], size[1] / part.size[1]) * .9;
+  lm = part.sample.map(p => [size[0] / 2 + (p[0] - part.size[0] / 2) * s, size[1] / 2 + (p[1] - part.size[1] / 2) * s]);
+  fit(); show(); $('tag').innerHTML = '';
+  let why = '';
+  try {
+    const det = await detectors[part.detector]();
+    if (my !== job) return;
+    message('関節の位置を調べています'); await new Promise(r => setTimeout(r, 30));
+    const r = det.detect(cv);
+    if (r.landmarks[0]) {
+      lm = part.complete(r.landmarks[0].map(p => [p.x * size[0], p.y * size[1]]));
+      focusOn(); draw(); message(part.check?.(lm, r.handedness[0][0]));
+      return;
+    }
+    why = '手を見つけられませんでした。';
+  } catch (e) { console.error(e); why = '自動で合わせる機能を使えませんでした。'; }
+  if (my === job) setEdit(true, why);
+}
+for (const id of ['shoot', 'pick']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f); };
+
+// ---- 開始 ----
+function open(p) {
+  job++; part = p; lm = p.sample.map(q => [...q]); size = [...p.size]; editing = false; sel = p.start; here = [];
+  $('partName').textContent = p.name; $('photo').innerHTML = p.drawSample(lm);
+  shapes = p.build(lm); layers(); fit(); draw(); show(); list();
+  message(p.guide, ['閉じる', () => message()]);
+}
+if (PARTS.length > 1) { // 部位が増えたら選択欄が出る
+  $('part').hidden = false; $('part').innerHTML = PARTS.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
+  $('part').onchange = e => open(PARTS[e.target.value]);
+}
+const stageSize = new ResizeObserver(() => overlay()); stageSize.observe($('stage'));
+open(PARTS[0]);
+}
