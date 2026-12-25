@@ -98,7 +98,7 @@ function show() {
   $('here').hidden = here.length < 2;
   $('here').innerHTML = 'この場所で重なる組織 ' + here.map(chip).join('');
   $('detail').innerHTML = t ? `<h2>${t.name}</h2><p class="sub">${part.layers.find(l => l[0] === layerOf(sel))[1]}　${t.kana}　<span lang="en">${t.en}</span></p>
-    <h3>場所</h3><p>${t.place}</p><h3>役割</h3><p>${t.role}</p><h3>よくあるけが・病気</h3><dl>${t.inj.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`
+    <h3>場所</h3>${t.where ? `<dl class="where">${t.where.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>` : `<p>${t.place}</p>`}<h3>役割</h3><p>${t.role}</p><h3>よくあるけが・病気</h3><dl>${t.inj.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`
     : '<h2>組織をタップ</h2><p>図の気になるところをタップすると、名前・役割・よくあるけがが出ます。</p>';
 }
 function select(id, around = []) { sel = id; here = around; draw(); show(); }
