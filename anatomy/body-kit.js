@@ -184,6 +184,7 @@ function part(d) {
       return list.map(s => ({ ...s, shapes: s.shapes.map(q => ({ d: curve(q.pts.map(f), q.closed), w: q.w && q.w * k, sheer: q.sheer, penn: q.penn, big: 1, axis: q.axis?.map(f) ?? (q.sheer ? [f(q.pts[0]), f(q.pts[1])] : undefined), ends: q.ends?.map(([e, r]) => [f(e), r / UNIT]) })) }));
     },
     outline(lm) { const f = warp(sample, lm); return { paths: skin.map(s => curve(s.map(f), true)), fades: d.fade.map(([a, b, c, e]) => [f([a, b]), f([c, e])]), mm: UNIT * spread(lm) / base }; },
+    bend(lm) { return { f: warp(sample, lm), k: spread(lm) / base }; }, // 立体を写真に合わせて曲げる
     drawSample() { return `<g fill="#e3a987">${skin.map(s => `<path d="${curve(s, true)}"/>`).join('')}</g>${d.extra ?? ''}`; }
   };
   p.locate = (cv, progress) => locate(p, cv, progress);

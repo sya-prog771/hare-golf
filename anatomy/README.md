@@ -16,3 +16,10 @@
 準備：`pip install tflite numpy && python3 tools/build-model.py`
 
 動かす：`python3 -m http.server` をこのフォルダで実行し、ブラウザで開く。
+
+## 立体の表示（足の甲）
+
+`solid.js` が `solid/<部位>.json` の立体を写真に合わせて曲げ、WebGL2 で陰影をつけて描く。部位に `solid: true` があるときだけ使い、WebGL2 が使えない端末では `real.js` の絵に戻る。
+データは `tools/build-solid.mjs` で作る（手順はファイルの先頭）。部位を増やすときは `VIEWS` に、向き・骨の目印・組織の対応を足す。
+
+`solid/*.json` は Z-Anatomy（CC BY-SA 4.0、もとは BodyParts3D © The Database Center for Life Science, CC BY 4.0）を Svitylo 3D Anatomy Atlas 1.2.0 の配布データから取り出して変形したもので、CC BY-SA 4.0 で配布する。
