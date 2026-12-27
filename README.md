@@ -26,3 +26,16 @@
 
 ## 公開
 `main` に push すると、GitHub Actions がアプリと最新の予報を `gh-pages` ブランチに公開します（GitHub Pages の公開元を `gh-pages` にしておく）。
+
+## うごく筋肉（`body/`）
+ゴルフの予報とは別の、筋肉と骨の動きを3Dで見るアプリです。公開後は `（アプリのURL）/body/` で開けます。
+
+| ファイル | 内容 |
+| --- | --- |
+| `body/app.js` | 描画・変形・操作 |
+| `body/data.js` | 種目、力の入り具合の式、筋肉の説明、関節の設定 |
+| `body/arm.json`・`body/leg.json` | 腕・脚の3Dデータ。`tools/build_body_model.py` で作成 |
+| `body/three/` | 3D描画ライブラリ [three.js](https://threejs.org/) 0.180.0（MIT License） |
+
+- 人体データ: BodyParts3D, © The Database Center for Life Science, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（npm `@dagno/anatomy-model` 0.1.2 から腕・脚を取り出し、左右反転・細分化などの加工をしたもの）
+- 力の入り具合は、関節の角度と重さから計算した目安で、実測値ではありません

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>うごく筋肉</title>
+<meta name="claude:search" content="実際の人体データを使った筋肉の3Dシミュレーター。アームカール、腕立て伏せ、スクワットなどの種目を選ぶと、腕や脚の筋肉と骨が関節の動きに合わせて変形し、筋肉ごとの力の入り具合と関節の角度が表示される。回転、拡大、骨の透視、重さの変更ができる。黒い背景にリアルな赤い筋肉。解剖学アプリ、筋トレ図鑑。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f0d0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="うごく筋肉">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="筋肉の3Dモデル。ドラッグで回転、2本指で拡大"></canvas>
+<svg id="over" aria-hidden="true"></svg>
+<div id="tags"></div>
+
+<header id="top">
+  <div class="head"><h1>うごく筋肉</h1><p id="exname"></p></div>
+  <div class="charts" id="charts"></div>
+  <div class="bars" id="bars"></div>
+</header>
+
+<aside id="card" hidden>
+  <button id="cardx" aria-label="閉じる">×</button>
+  <h2 id="cname"></h2><p id="cread"></p><p id="cact"></p><p id="cdesc"></p>
+</aside>
+
+<footer id="bottom">
+  <div class="focus" id="focus" role="group" aria-label="注目する場所"></div>
+  <div class="ctrl">
+    <button id="play" aria-label="一時停止"></button>
+    <div class="scrub"><input id="phase" type="range" min="0" max="1000" value="0" aria-label="動きの位置"><div class="ends"><span id="endA"></span><span id="endB"></span><span id="endC"></span></div></div>
+  </div>
+  <div class="ctrl">
+    <label class="scrub" for="load"><input id="load" type="range" min="0" max="100" value="60"><span class="ends"><span id="loadn"></span><output id="loadv"></output></span></label>
+    <button id="slow" aria-pressed="false">ゆっくり</button>
+    <button id="bone" aria-pressed="false">骨を見る</button>
+  </div>
+  <nav class="chips" id="chips" aria-label="種目"></nav>
+  <p class="note">力の入り具合は動きと重さから計算した目安です。人体データ：BodyParts3D © ライフサイエンス統合データベースセンター（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</a>、加工あり）</p>
+</footer>
+<div id="wait"><p id="waitt">人体データを読み込んでいます</p><div><i id="waitb"></i></div></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

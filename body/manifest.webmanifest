@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "うごく筋肉",
+  "short_name": "うごく筋肉",
+  "description": "種目を選ぶと、筋肉と骨の動きを3Dで見られます",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f0d0d",
+  "theme_color": "#0f0d0d",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
